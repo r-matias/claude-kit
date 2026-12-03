@@ -57,30 +57,128 @@ MULTI=0
 TMPD="$(mktemp -d)"
 trap 'rm -rf "$TMPD"' EXIT
 
-# Arquivos dos commits feitos neste turno: do HEAD gravado no UserPromptSubmit ate o HEAD de agora.
+# Arquivos dos commits feitos neste turno: do HEAD gravado no UserPromptSubmit (<base>, de
+# kit_turn_mark) ate o HEAD de agora. Uso: turn_committed <repo> <base>
 turn_committed() {
-  local base
-  base="$(kit_turn_mark "$1" "$SID")"
-  [ -n "$base" ] || return 0
-  git -c core.quotepath=off -C "$1" diff --name-only "$base" HEAD 2>/dev/null
+  [ -n "$2" ] || return 0
+  git -c core.quotepath=off -C "$1" diff --name-only "$2" HEAD 2>/dev/null
   return 0
 }
 
-# Arquivos alterados (diff contra HEAD + nao rastreados + commitados no turno) de todos os
-# repositorios, caminho absoluto.
+# Parte "working tree" da segunda lista com merge aberto em <repo>: separavel, imprime o que difere
+# do resultado automatico mais os caminhos nao mesclados no indice, grava "HEAD<TAB>arvore" em
+# $TMPD/mg-<k> e sai com 0. Sem merge aberto sai com 1; nao separavel, grava o motivo em
+# $TMPD/merge-notes ("repositorio<TAB>motivo") e sai com 1. Uso: merge_open_part <repo> <k>
+merge_open_part() {
+  local out gd head mh
+  out="$(git -C "$1" rev-parse --absolute-git-dir HEAD 2>/dev/null)"
+  out="${out//$'\r'/}"
+  gd="${out%%$'\n'*}"
+  head="${out#*$'\n'}"
+  [ -n "$gd" ] && [ -f "$gd/MERGE_HEAD" ] || return 1
+  case "$head" in '' | *[!0-9a-f]*) return 1 ;; esac
+  mh="$(tr -d '\r' <"$gd/MERGE_HEAD" | sed '/^$/d')"
+  # Hash que nao e hexadecimal nunca chega ao git como argumento: cobra tudo, como hoje.
+  case "$mh" in
+    '' | *[!0-9a-f$'\n']*) return 1 ;;
+    *$'\n'*) KIT_MERGE_WHY="merge com mais de dois pais" ;;
+    *) kit_merge_sep_to "$1" "$(kit_turn_time "$1" "$SID")" "$head" "$mh" ;;
+  esac
+  if [ -z "$KIT_MERGE_TREE" ]; then
+    printf '%s\t%s\n' "$1" "$KIT_MERGE_WHY" >>"$TMPD/merge-notes"
+    return 1
+  fi
+  # Erro de git no meio: sai com 1 e vale a parte de hoje (cobra tudo).
+  git -c core.quotepath=off -C "$1" diff --name-only "$KIT_MERGE_TREE" 2>/dev/null || return 1
+  git -c core.quotepath=off -C "$1" ls-files -u 2>/dev/null >"$TMPD/p-um" || return 1
+  cut -f2- "$TMPD/p-um"
+  printf '%s\t%s\n' "$head" "$KIT_MERGE_TREE" >>"$TMPD/mg-$2"
+  return 0
+}
+
+# Parte "commitados" da segunda lista: com merge separavel no intervalo (<inicio do turno>..HEAD,
+# primeiro pai), imprime a uniao commit a commit: do merge separavel, so o que difere do resultado
+# automatico dos seus dois pais; dos outros commits, o diff contra o primeiro pai. Grava
+# "P1<TAB>arvore" em $TMPD/mg-<k> e sai com 0. Sem merge separavel, ou com erro de git no meio,
+# sai com 1 e vale a parte "commitados" de hoje (cobra tudo).
+# Uso: merge_committed_part <repo> <k> <base>
+merge_committed_part() {
+  local base="$3" t m p1 p2 rest
+  [ -n "$base" ] || return 1
+  git -C "$1" rev-list --first-parent --merges --parents "$base..HEAD" 2>/dev/null | tr -d '\r' >"$TMPD/p-mr"
+  [ -s "$TMPD/p-mr" ] || return 1
+  git -C "$1" merge-base --is-ancestor "$base" HEAD 2>/dev/null || return 1
+  # Cada merge custa um git merge-tree por Stop: acima do teto, nenhum e separado.
+  if [ "$(wc -l <"$TMPD/p-mr" | tr -d ' ')" -gt 20 ]; then
+    printf '%s\t%s\n' "$1" "mais de 20 merges desde o início do turno" >>"$TMPD/merge-notes"
+    return 1
+  fi
+  t="$(kit_turn_time "$1" "$SID")"
+  : >"$TMPD/p-sep"
+  : >"$TMPD/p-mf"
+  : >"$TMPD/p-mg"
+  while read -r m p1 p2 rest; do
+    [ -n "$p2" ] || continue
+    if [ -n "$rest" ]; then
+      printf '%s\t%s\n' "$1" "merge com mais de dois pais" >>"$TMPD/merge-notes"
+      continue
+    fi
+    kit_merge_sep_to "$1" "$t" "$p1" "$p2"
+    if [ -z "$KIT_MERGE_TREE" ]; then
+      printf '%s\t%s\n' "$1" "$KIT_MERGE_WHY" >>"$TMPD/merge-notes"
+      continue
+    fi
+    printf '%s\t%s\n' "$p1" "$KIT_MERGE_TREE" >>"$TMPD/p-mg"
+    printf '%s\n' "$m" >>"$TMPD/p-sep"
+    git -c core.quotepath=off -C "$1" diff --name-only "$KIT_MERGE_TREE" "$m" 2>/dev/null >>"$TMPD/p-mf" || return 1
+  done <"$TMPD/p-mr"
+  [ -s "$TMPD/p-sep" ] || return 1
+  git -c core.quotepath=off -c log.showSignature=false -C "$1" log --first-parent -m --name-only --format='#%H' "$base..HEAD" \
+    2>/dev/null >"$TMPD/p-log" || return 1
+  # So com a separacao completa o diff_deny tira as linhas desses merges.
+  cat "$TMPD/p-mg" >>"$TMPD/mg-$2"
+  cat "$TMPD/p-mf"
+  # Cabecalho "#<hash>" de cada commit; os blocos dos merges separaveis ficam de fora.
+  tr -d '\r' <"$TMPD/p-log" | awk 'NR == FNR { s[$0] = 1; next }
+    /^#[0-9a-f]+$/ && (length($0) == 41 || length($0) == 65) { skip = (substr($0, 2) in s); next }
+    !skip && NF' "$TMPD/p-sep" -
+  return 0
+}
+
+# Caminho relativo ao repositorio (stdin) para absoluto, sem repeticao.
+abs_paths() {
+  tr -d '\r' | sed '/^$/d' | sort -u | R="$1" awk 'BEGIN { r = ENVIRON["R"] } { print r "/" $0 }'
+}
+
+# Arquivos alterados de todos os repositorios, caminho absoluto. $TMPD/all (comandos e key_parity):
+# diff contra HEAD + nao rastreados + commitados no turno. $TMPD/own (coupled_changes e diff_deny):
+# o mesmo sem o que veio de merge separavel; $TMPD/mg-<k> guarda os merges separados do k-esimo
+# repositorio (mesma ordem de REPOS que o dd_collect usa).
+: >"$TMPD/all"
+: >"$TMPD/own"
+: >"$TMPD/merge-notes"
+k=0
 for repo in ${REPOS[@]+"${REPOS[@]}"}; do
-  {
-    git -c core.quotepath=off -C "$repo" diff --name-only HEAD 2>/dev/null ||
-      git -c core.quotepath=off -C "$repo" diff --name-only --cached 2>/dev/null
-    git -c core.quotepath=off -C "$repo" ls-files --others --exclude-standard 2>/dev/null
-    turn_committed "$repo"
-  } | tr -d '\r' | sed '/^$/d' | sort -u | R="$repo" awk 'BEGIN { r = ENVIRON["R"] } { print r "/" $0 }'
-done >"$TMPD/all"
-[ -s "$TMPD/all" ] || finish
+  k=$((k + 1))
+  : >"$TMPD/mg-$k"
+  KIT_MERGE_TREE=""
+  git -c core.quotepath=off -C "$repo" diff --name-only HEAD 2>/dev/null >"$TMPD/p-wt" ||
+    git -c core.quotepath=off -C "$repo" diff --name-only --cached 2>/dev/null >"$TMPD/p-wt"
+  git -c core.quotepath=off -C "$repo" ls-files --others --exclude-standard 2>/dev/null >"$TMPD/p-un"
+  base="$(kit_turn_mark "$repo" "$SID")"
+  turn_committed "$repo" "$base" >"$TMPD/p-co"
+  cat "$TMPD/p-wt" "$TMPD/p-un" "$TMPD/p-co" | abs_paths "$repo" >>"$TMPD/all"
+  wt="$TMPD/p-wt"
+  co="$TMPD/p-co"
+  merge_open_part "$repo" "$k" >"$TMPD/p-own" && wt="$TMPD/p-own"
+  merge_committed_part "$repo" "$k" "$base" >"$TMPD/p-oco" && co="$TMPD/p-oco"
+  cat "$wt" "$TMPD/p-un" "$co" | abs_paths "$repo" >>"$TMPD/own"
+done
+[ -s "$TMPD/all" ] || [ -s "$TMPD/own" ] || finish
 
 # Raizes de kit.json por pasta (kit_kit_roots roda uma vez por pasta distinta, nao por arquivo):
 # "pasta<TAB>raiz<TAB>1" para o kit.json mais proximo (comandos) e 0 para os de cima (dominio).
-sed 's|/[^/]*$||' "$TMPD/all" | sort -u >"$TMPD/dirs"
+cat "$TMPD/all" "$TMPD/own" | sed 's|/[^/]*$||' | sort -u >"$TMPD/dirs"
 while IFS= read -r d; do
   first=1
   while IFS= read -r root; do
@@ -303,9 +401,9 @@ run_coupled() {
     hint="$(kit_rule_str coupled_changes "$i" hint "")"
     i=$((i + 1))
     [ "${#when[@]}" -gt 0 ] || continue
-    kit_glob_filter "${when[@]}" <"$TMPD/rels" >"$TMPD/triggers"
+    kit_glob_filter "${when[@]}" <"$TMPD/orels" >"$TMPD/triggers"
     [ -s "$TMPD/triggers" ] || continue
-    if [ "${#require[@]}" -gt 0 ] && [ -n "$(kit_glob_filter "${require[@]}" <"$TMPD/rels" | head -n 1)" ]; then
+    if [ "${#require[@]}" -gt 0 ] && [ -n "$(kit_glob_filter "${require[@]}" <"$TMPD/orels" | head -n 1)" ]; then
       continue
     fi
     ntrig="$(wc -l <"$TMPD/triggers" | tr -d ' ')"
@@ -319,7 +417,8 @@ run_coupled() {
   done
 }
 
-# Linhas adicionadas dos alterados da raiz (sem apagados e sem o proprio kit.json) em $TMPD/dd-all,
+# Linhas adicionadas dos alterados da raiz (sem apagados, sem o proprio kit.json e sem as que vieram
+# de merge separavel, listados em $TMPD/mg-<k>) em $TMPD/dd-all,
 # como "caminho-relativo-a-raiz<TAB>linha<TAB>texto". Um git ls-files e um git diff por repositorio.
 dd_collect() {
   local rel abs r best idx k base
@@ -339,7 +438,7 @@ dd_collect() {
     [ -n "$best" ] || continue
     printf '%s\n' "$best" >"$TMPD/ddr-$idx"
     printf '%s\n' "${abs#"$best"/}" >>"$TMPD/ddl-$idx"
-  done <"$TMPD/rels"
+  done <"$TMPD/orels"
   for k in "$TMPD"/ddl-*; do
     [ -f "$k" ] || continue
     idx="${k##*-}"
@@ -347,7 +446,7 @@ dd_collect() {
     kit_path_batches "" git --literal-pathspecs -c core.quotepath=off -C "$r" ls-files -- <"$k" 2>/dev/null | tr -d '\r' >"$TMPD/dd-tracked"
     grep -vxF -f "$TMPD/dd-tracked" "$k" >"$TMPD/dd-untracked"
     base="$(kit_turn_base "$r" "$SID")"
-    kit_added_lines "$r" "$base" "$TMPD/dd-tracked" "$TMPD/dd-untracked" |
+    kit_added_lines_merge "$r" "$base" "$TMPD/dd-tracked" "$TMPD/dd-untracked" "$TMPD/mg-$idx" |
       R="$r" K="$KIT_ROOT" awk '{ p = ENVIRON["R"] "/"; k = ENVIRON["K"] "/"; t = $0; f = t; sub(/\t.*/, "", f); sub(/^[^\t]*/, "", t)
         f = p f; if (index(f, k) == 1) f = substr(f, length(k) + 1); print f t }' >>"$TMPD/dd-all"
     rm -f "$TMPD/ddr-$idx" "$k"
@@ -372,9 +471,9 @@ run_diff_deny() {
     if [ "$collected" -eq 0 ]; then dd_collect; collected=1; fi
     [ -s "$TMPD/dd-all" ] || return 0
     if [ "${#dglobs[@]}" -gt 0 ]; then
-      kit_glob_filter ${dglobs[@]+"${dglobs[@]}"} <"$TMPD/rels" >"$TMPD/dd-c"
+      kit_glob_filter ${dglobs[@]+"${dglobs[@]}"} <"$TMPD/orels" >"$TMPD/dd-c"
     else
-      cp "$TMPD/rels" "$TMPD/dd-c"
+      cp "$TMPD/orels" "$TMPD/dd-c"
     fi
     # Texto das linhas candidatas num arquivo e "caminho:linha" no outro, na mesma ordem: o grep
     # roda so sobre o texto, entao ^ e $ do padrao valem para a linha do codigo.
@@ -461,6 +560,7 @@ for root in ${ROOTS[@]+"${ROOTS[@]}"}; do
   fi
   rels_under "$root" 2 <"$TMPD/group" >"$TMPD/grels"
   rels_under "$root" 0 <"$TMPD/all" >"$TMPD/rels"
+  rels_under "$root" 0 <"$TMPD/own" >"$TMPD/orels"
   run_verify
   run_key_parity
   run_coupled
@@ -503,7 +603,13 @@ fit_fails() {
 if [ "${#FAILS[@]}" -gt 0 ]; then
   # Acima de 10.000 caracteres o modelo recebe so uma previa. Na passada seguinte a um bloqueio a
   # mensagem vai ao usuario (systemMessage) e sai inteira.
-  [ "$ACTIVE" = "true" ] || fit_fails $((9000 - 8 * ${#FAILS[@]}))
+  # Merge que nao pode ser separado: uma linha por repositorio e motivo, depois das falhas.
+  notes=""
+  while IFS=$'\t' read -r nrepo nwhy; do
+    [ -n "$nwhy" ] || continue
+    notes+=$'\n'"[merge] não foi possível separar o que veio do merge em $(repo_name "$nrepo"): $nwhy"
+  done < <(sort -u "$TMPD/merge-notes")
+  [ "$ACTIVE" = "true" ] || fit_fails $((9000 - ${#notes} - 8 * ${#FAILS[@]}))
   report="$(
     n=0
     for f in "${FAILS[@]}"; do
@@ -512,6 +618,7 @@ if [ "${#FAILS[@]}" -gt 0 ]; then
       echo "$n) $f"
     done
   )"
+  [ -z "$notes" ] || report+=$'\n'"$notes"
   # Passada seguinte a um bloqueio: o turno termina, a falha vai ao usuario e nao ha "concluido".
   if [ "$ACTIVE" = "true" ]; then
     jq -cn --arg m "kit verify-gate: ${#FAILS[@]} problema(s) continuam depois da tentativa de correção; o turno terminou com a verificação vermelha.

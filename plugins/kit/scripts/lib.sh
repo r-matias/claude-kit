@@ -1011,6 +1011,66 @@ kit_turn_base() {
   printf '%s' "$b"
 }
 
+# Instante (segundos desde a epoca) em que a marca do inicio do turno desta sessao foi gravada: o
+# mtime de <gitdir>/kit-turn-head. Vazio sem marca desta sessao. Uso: kit_turn_time <repo> <session_id>
+kit_turn_time() {
+  local gd t
+  [ -n "$(kit_turn_mark "$1" "${2:-}")" ] || return 0
+  gd="$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null | tr -d '\r')"
+  t="$(date -r "$gd/kit-turn-head" +%s 2>/dev/null)"
+  case "$t" in '' | *[!0-9]*) t="$(stat -f %m "$gd/kit-turn-head" 2>/dev/null)" ;; esac
+  case "$t" in '' | *[!0-9]*) return 0 ;; esac
+  printf '%s' "$t"
+}
+
+# Resultado automatico do merge de <P1> e <P2> (git merge-tree --write-tree): a arvore em
+# KIT_MERGE_TREE, com ou sem conflito; vazia quando nao da para calcular, com o motivo em
+# KIT_MERGE_WHY. Uso: kit_merge_auto_to <repo> <P1> <P2>
+kit_merge_auto_to() {
+  local out rc tree
+  KIT_MERGE_TREE=""
+  KIT_MERGE_WHY=""
+  out="$(git -C "$1" merge-tree --write-tree --allow-unrelated-histories --no-messages "$2" "$3" 2>/dev/null)"
+  rc=$?
+  tree="${out%%$'\n'*}"
+  tree="${tree//$'\r'/}"
+  if [ "$rc" -eq 129 ]; then
+    KIT_MERGE_WHY="git sem merge-tree --write-tree (anterior ao 2.38)"
+    return 0
+  fi
+  case "$tree" in '' | *[!0-9a-f]*) tree="" ;; esac
+  if [ "$rc" -gt 1 ] || { [ "${#tree}" -ne 40 ] && [ "${#tree}" -ne 64 ]; }; then
+    KIT_MERGE_WHY="erro do git merge-tree"
+    return 0
+  fi
+  KIT_MERGE_TREE="$tree"
+  return 0
+}
+
+# Merge separavel de <P1> e <P2>: com o instante do inicio do turno, sem commit do outro lado
+# (<P1>..<P2>) com data do commit igual ou posterior a ele, e com o resultado automatico calculado.
+# Separavel deixa a arvore em KIT_MERGE_TREE; senao ela fica vazia e o motivo vai em KIT_MERGE_WHY.
+# Uso: kit_merge_sep_to <repo> <instante> <P1> <P2>
+kit_merge_sep_to() {
+  local dates
+  KIT_MERGE_TREE=""
+  KIT_MERGE_WHY=""
+  if [ -z "$2" ]; then
+    KIT_MERGE_WHY="sem a marca do início do turno"
+    return 0
+  fi
+  # Sem as datas do outro lado nao da para saber se ha commit do turno: cobra tudo.
+  if ! dates="$(git -C "$1" log --format=%ct "$3..$4" 2>/dev/null)"; then
+    KIT_MERGE_WHY="erro do git merge-tree"
+    return 0
+  fi
+  if printf '%s\n' "$dates" | tr -d '\r' | awk -v t="$2" '$1 + 0 >= t + 0 { f = 1 } END { exit f ? 0 : 1 }'; then
+    KIT_MERGE_WHY="outro lado com commit feito neste turno"
+    return 0
+  fi
+  kit_merge_auto_to "$1" "$3" "$4"
+}
+
 # Linhas adicionadas desde <base> (working tree contra o commit; nao rastreado conta inteiro, binario
 # fica de fora) como "caminho<TAB>linha<TAB>texto", caminho relativo ao repositorio. Os caminhos
 # vem de dois arquivos, um por linha: rastreados e nao rastreados. Sem base, todos contam inteiros.
@@ -1034,6 +1094,68 @@ kit_added_lines() {
   } | tr -d '\r'
 }
 
+# Linhas do arquivo atual que o outro lado de um merge acrescentou (git diff <P1> <arvore>) e que
+# seguem intactas na working tree, como "caminho<TAB>linha" com o numero da linha no arquivo atual.
+# O diff da arvore contra a working tree diz quais linhas mudaram e quanto cada trecho desloca as
+# de baixo. Com erro de git em qualquer dos dois diffs, nao imprime nada: nenhuma linha sai da conta.
+# Uso: kit_merge_lines <repo> <P1> <arvore> <lista-rastreados>
+kit_merge_lines() {
+  local repo="$1" d
+  d="$(mktemp -d 2>/dev/null)" || return 0
+  kit_path_batches "" git --literal-pathspecs -c core.quotepath=off -C "$repo" diff -U0 --no-color --no-ext-diff --no-renames \
+    --src-prefix=a/ --dst-prefix=b/ "$3" -- <"$4" >"$d/wt" 2>/dev/null
+  if [ "$KIT_BATCH_FAIL" -eq 0 ]; then
+    kit_path_batches "" git --literal-pathspecs -c core.quotepath=off -C "$repo" diff -U0 --no-color --no-ext-diff --no-renames \
+      --src-prefix=a/ --dst-prefix=b/ "$2" "$3" -- <"$4" >"$d/lado" 2>/dev/null
+  fi
+  if [ "$KIT_BATCH_FAIL" -ne 0 ]; then
+    rm -rf "$d"
+    return 0
+  fi
+  { cat "$d/wt"; printf '\001\n'; cat "$d/lado"; } | tr -d '\r' | awk '
+    function name(s) { s = substr(s, 5); sub(/\t$/, "", s); return s }
+    !sep && $0 == "\001" { sep = 1; f = ""; h = 0; next }
+    /^diff --git / { f = ""; h = 0; next }
+    !h && /^--- / { s = name($0); if (s != "/dev/null") { sub(/^a\//, "", s); f = s }; next }
+    !h && /^\+\+\+ / { s = name($0); if (f == "" && s != "/dev/null") { sub(/^b\//, "", s); f = s }; next }
+    /^@@ / {
+      h = 1
+      no = split($2, o, ","); a = substr(o[1], 2) + 0; b = 1; if (no > 1) b = o[2] + 0
+      nn = split($3, w, ","); c = substr(w[1], 2) + 0; d = 1; if (nn > 1) d = w[2] + 0
+      if (!sep) { k = ++cnt[f]; A[f, k] = a; B[f, k] = b; D[f, k] = d } else n = c
+      next
+    }
+    sep && h && f != "" && /^\+/ {
+      keep = 1; sh = 0; m = cnt[f] + 0
+      for (k = 1; k <= m; k++) {
+        if (B[f, k] > 0 && A[f, k] <= n && n <= A[f, k] + B[f, k] - 1) { keep = 0; break }
+        e = A[f, k]; if (B[f, k] > 0) e = A[f, k] + B[f, k] - 1
+        if (e < n) sh += D[f, k] - B[f, k]
+      }
+      if (keep) print f "\t" (n + sh)
+      n++
+    }'
+  rm -rf "$d"
+}
+
+# Como kit_added_lines, sem as linhas que vieram do outro lado de cada merge separavel listado em
+# <lista-merges> ("P1<TAB>arvore" por linha). Lista ausente ou vazia: igual a kit_added_lines.
+# Uso: kit_added_lines_merge <repo> <base> <lista-rastreados> <lista-nao-rastreados> <lista-merges>
+kit_added_lines_merge() {
+  local p1 tree
+  if [ ! -s "${5:-}" ]; then
+    kit_added_lines "$1" "$2" "$3" "$4"
+    return 0
+  fi
+  {
+    while IFS=$'\t' read -r p1 tree <&4; do
+      [ -n "$tree" ] && kit_merge_lines "$1" "$p1" "$tree" "$3"
+    done 4<"$5"
+    printf '\001\n'
+    kit_added_lines "$1" "$2" "$3" "$4"
+  } | awk -F'\t' '!s { if ($0 == "\001") s = 1; else d[$1 "\t" $2] = 1; next } !(($1 "\t" $2) in d)'
+}
+
 # Todas as linhas dos arquivos de texto lidos do stdin (um por linha, relativos a <repo>) como
 # "caminho<TAB>linha<TAB>texto". Binario fica de fora. Uso: kit_whole_lines <repo> <lista
 kit_whole_lines() {
@@ -1047,22 +1169,26 @@ kit_whole_lines() {
 # Roda o comando com os caminhos lidos do stdin (um por linha) acrescentados no fim, em lotes de ate
 # ~8.000 caracteres: a linha de comando de um programa nativo do Windows (git.exe) nao passa de 32
 # mil, e uma lista maior falha com "Argument list too long". <prefixo> entra antes de cada caminho.
+# Sai sempre com 0; KIT_BATCH_FAIL fica 1 se algum lote falhou (so vale fora de pipeline).
 # Uso: kit_path_batches <prefixo> comando [args...] <lista
 kit_path_batches() {
   local pre="$1" p len=0
   local -a batch=()
   shift
+  KIT_BATCH_FAIL=0
   while IFS= read -r p <&3; do
     [ -n "$p" ] || continue
     if [ "${#batch[@]}" -gt 0 ] && [ $((len + ${#pre} + ${#p} + 3)) -gt 8000 ]; then
-      "$@" ${batch[@]+"${batch[@]}"} </dev/null
+      "$@" ${batch[@]+"${batch[@]}"} </dev/null || KIT_BATCH_FAIL=1
       batch=()
       len=0
     fi
     batch+=("$pre$p")
     len=$((len + ${#pre} + ${#p} + 3))
   done 3<&0
-  [ "${#batch[@]}" -eq 0 ] || "$@" ${batch[@]+"${batch[@]}"} </dev/null
+  if [ "${#batch[@]}" -gt 0 ]; then
+    "$@" ${batch[@]+"${batch[@]}"} </dev/null || KIT_BATCH_FAIL=1
+  fi
   return 0
 }
 

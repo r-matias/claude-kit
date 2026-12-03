@@ -2214,6 +2214,408 @@ if [ -z "$FILTER" ] || [[ "guardas" == *"$FILTER"* ]]; then
   if [ "$c1" = "0" ] && [ "$c2" = "2" ]; then ok "verify-gate: repositório criado na sessão entra na verificação"
   else ko "verify-gate: repositório criado na sessão entra na verificação" "antes=$c1 depois=$c2"; fi
 
+  # Merge: repositorio com dois lados. mg_new <nome> <kit.json> cria G (main, commit inicial de 2020)
+  # e MT (TMPDIR dos hooks, fora do repositorio, para o cache kit-repos-* nao virar nao rastreado).
+  MG_REALGIT="$(command -v git)"
+  MG_OLD="1577836800 +0000"
+  mg_new() {
+    G="$(mktemp -d "$TMP_ALL/$1.XXXXXX")"
+    MT="$(mktemp -d "$TMP_ALL/$1-t.XXXXXX")"
+    mkdir -p "$G/.claude"
+    printf '%s\n' "$2" >"$G/.claude/kit.json"
+    printf 'base\n' >"$G/base.txt"
+    git_q init "$G"; git_q -C "$G" add -A
+    GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$G" commit -m init
+  }
+  # mg_side <branch> <arquivo> <conteudo> [<ponto de partida>]: commit de 2020 na branch, volta para main.
+  mg_side() {
+    git_q -C "$G" checkout "$1" || git_q -C "$G" checkout -b "$1" "${4:-main}"
+    mkdir -p "$(dirname "$G/$2")"
+    printf '%s\n' "$3" >"$G/$2"
+    git_q -C "$G" add -A
+    GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$G" commit -m "$1"
+    git_q -C "$G" checkout main
+  }
+  mg_prompt() {
+    jq -cn --arg d "$(native_path "$G")" --arg s "${1:-mg}" '{hook_event_name: "UserPromptSubmit", cwd: $d, session_id: $s}' |
+      TMPDIR="$MT" "$TBASH" "$SCRIPTS/session-context.sh" --plan-only >/dev/null 2>&1
+  }
+  # mg_gate [<session_id>] [<stop_hook_active>]: exit em mg_c, stderr em mg_e, stdout em mg_o.
+  mg_gate() {
+    mg_o="$(jq -cn --arg d "$(native_path "$G")" --arg s "${1:-mg}" --argjson a "${2:-false}" '{cwd: $d, session_id: $s, stop_hook_active: $a}' |
+      PATH="${MG_PATH:-$PATH}" TMPDIR="$MT" "$TBASH" "$SCRIPTS/verify-gate.sh" 2>"$MT/gate.err")"
+    mg_c=$?
+    mg_e="$(cat "$MT/gate.err")"
+  }
+  # git falso: sai com <status> no subcomando (padrao merge-tree) e repassa o resto ao git real.
+  mg_fakegit() {
+    mkdir -p "$MT/bin"
+    printf '#!/usr/bin/env bash\nfor a in "$@"; do [ "$a" = %s ] && exit %s; done\nexec "%s" "$@"\n' "${2:-merge-tree}" "$1" "$MG_REALGIT" >"$MT/bin/git"
+    chmod +x "$MT/bin/git"
+    MG_PATH="$MT/bin:$PATH"
+  }
+  # Funcao da lib: imprime a saida dela e "|KIT_MERGE_TREE|KIT_MERGE_WHY".
+  mg_lib() {
+    PATH="${MG_PATH:-$PATH}" "$TBASH" -c '. "$1/lib.sh"; shift; KIT_MERGE_TREE=; KIT_MERGE_WHY=; "$@"; printf "|%s|%s" "$KIT_MERGE_TREE" "$KIT_MERGE_WHY"' _ "$SCRIPTS" "$@"
+  }
+
+  # kit_turn_time: mtime da marca desta sessao; vazio sem marca ou com marca de outra sessao.
+  mg_new mgtime '{}'
+  r0="$(mg_lib kit_turn_time "$G" mg)"
+  t0="$(date +%s)"; mg_prompt; t1="$(date +%s)"
+  r1="$(mg_lib kit_turn_time "$G" mg)"; r1="${r1%%|*}"
+  r2="$(mg_lib kit_turn_time "$G" outra)"
+  if [ "$r0" = "||" ] && [ "$r2" = "||" ] && [ -n "$r1" ] && [ -z "${r1//[0-9]/}" ] && [ "$r1" -ge $((t0 - 1)) ] && [ "$r1" -le $((t1 + 1)) ]; then
+    ok "lib: kit_turn_time devolve o instante da marca desta sessão e vazio sem ela"
+  else ko "lib: kit_turn_time devolve o instante da marca desta sessão e vazio sem ela" "sem=$r0 mesma=$r1 ($t0..$t1) outra=$r2"; fi
+
+  # kit_merge_auto_to: sem conflito, com conflito, historicos sem ancestral comum, git antigo e erro.
+  mg_new mgauto '{}'
+  printf 'l1\nl2\nl3\n' >"$G/c.txt"; git_q -C "$G" add -A; git_q -C "$G" commit -m c
+  mg_side lado s.txt 'so do lado'
+  mg_side conf c.txt $'l1\nCONF\nl3'
+  printf 'outro\n' >"$G/m.txt"; printf 'l1\nMAIN\nl3\n' >"$G/c.txt"; git_q -C "$G" add -A; git_q -C "$G" commit -m main
+  git_q -C "$G" checkout --orphan solta; git_q -C "$G" rm -rf .; printf 'solta\n' >"$G/solta.txt"; git_q -C "$G" add -A; git_q -C "$G" commit -m solta; git_q -C "$G" checkout -f main
+  ma_bad=""
+  r="$(mg_lib kit_merge_auto_to "$G" main lado)"; ma_tree="$(cut -d'|' -f2 <<<"$r")"
+  { [ "${#ma_tree}" -ge 40 ] && [ -z "$(cut -d'|' -f3 <<<"$r")" ]; } || ma_bad+="sem-conflito=$r "
+  git_q -C "$G" merge --no-commit --no-ff lado
+  [ -z "$(git -C "$G" diff --name-only "$ma_tree" | tr -d '\r')" ] || ma_bad+="arvore-difere "
+  git_q -C "$G" merge --abort
+  r="$(mg_lib kit_merge_auto_to "$G" main conf)"
+  { [ "$(cut -d'|' -f2 <<<"$r" | wc -c)" -ge 41 ] && [ -z "$(cut -d'|' -f3 <<<"$r")" ]; } || ma_bad+="conflito=$r "
+  r="$(mg_lib kit_merge_auto_to "$G" main solta)"
+  [ "$(cut -d'|' -f2 <<<"$r" | wc -c)" -ge 41 ] || ma_bad+="sem-ancestral=$r "
+  mg_fakegit 129
+  [ "$(mg_lib kit_merge_auto_to "$G" main lado)" = "||git sem merge-tree --write-tree (anterior ao 2.38)" ] || ma_bad+="git-antigo "
+  mg_fakegit 2
+  [ "$(mg_lib kit_merge_auto_to "$G" main lado)" = "||erro do git merge-tree" ] || ma_bad+="erro "
+  unset MG_PATH
+  if [ -z "$ma_bad" ]; then ok "lib: kit_merge_auto_to calcula o resultado automático ou diz por que não"
+  else ko "lib: kit_merge_auto_to calcula o resultado automático ou diz por que não" "$ma_bad"; fi
+
+  # kit_merge_sep_to: sem instante, commit do outro lado no turno (inclusive --amend de commit antigo) e separavel.
+  ms_bad=""
+  [ "$(mg_lib kit_merge_sep_to "$G" "" main lado)" = "||sem a marca do início do turno" ] || ms_bad+="sem-marca "
+  [ "$(mg_lib kit_merge_sep_to "$G" 1577836800 main lado)" = "||outro lado com commit feito neste turno" ] || ms_bad+="mesmo-segundo "
+  r="$(mg_lib kit_merge_sep_to "$G" 1577836801 main lado)"
+  { [ "$(cut -d'|' -f2 <<<"$r" | wc -c)" -ge 41 ] && [ -z "$(cut -d'|' -f3 <<<"$r")" ]; } || ms_bad+="separavel=$r "
+  ms_t="$(date +%s)"
+  git_q -C "$G" checkout lado; git_q -C "$G" commit --amend --no-edit; git_q -C "$G" checkout main
+  [ "$(git -C "$G" log -1 --format=%at lado | tr -d '\r')" = 1577836800 ] || ms_bad+="autor-mudou "
+  [ "$(mg_lib kit_merge_sep_to "$G" "$ms_t" main lado)" = "||outro lado com commit feito neste turno" ] || ms_bad+="amend "
+  if [ -z "$ms_bad" ]; then ok "lib: kit_merge_sep_to separa só merge sem commit do turno no outro lado"
+  else ko "lib: kit_merge_sep_to separa só merge sem commit do turno no outro lado" "$ms_bad"; fi
+
+  # kit_added_lines_merge: tira as linhas que vieram do outro lado de cada merge e mantem as do turno.
+  G="$(mktemp -d "$TMP_ALL/mglines.XXXXXX")"
+  printf 'l1\nl2\nl3\n' >"$G/c.txt"
+  git_q init "$G"; git_q -C "$G" add -A; git_q -C "$G" commit -m base
+  ml_base="$(git -C "$G" rev-parse HEAD | tr -d '\r')"
+  git_q -C "$G" checkout -b l2; printf 't1\n' >"$G/t.txt"; git_q -C "$G" add -A; git_q -C "$G" commit -m l2
+  git_q -C "$G" checkout -b l1 "$ml_base"
+  printf 'l1\nLADO\nl3\n' >"$G/c.txt"; printf 's1\ns2\ns3\n' >"$G/s.txt"; printf 'e1\ne2\n' >"$G/com espaco.txt"
+  git_q -C "$G" add -A; git_q -C "$G" commit -m l1
+  git_q -C "$G" checkout main
+  printf 'l1\nMAIN\nl3\n' >"$G/c.txt"; printf 'turno\n' >"$G/turno.txt"; git_q -C "$G" add -A; git_q -C "$G" commit -m turno
+  ml_p1a="$(git -C "$G" rev-parse HEAD | tr -d '\r')"
+  ml_ta="$(git -C "$G" merge-tree --write-tree "$ml_p1a" l2 | head -n 1 | tr -d '\r')"
+  git_q -C "$G" merge --no-ff -m m1 l2
+  ml_p1b="$(git -C "$G" rev-parse HEAD | tr -d '\r')"
+  ml_tb="$(git -C "$G" merge-tree --write-tree "$ml_p1b" l1 | head -n 1 | tr -d '\r')"
+  git_q -C "$G" merge l1
+  printf 'l1\nLADO\nRES\nl3\n' >"$G/c.txt"; printf 'meu\ns1\ns2\ns3\n' >"$G/s.txt"; printf 'e1\ne2 mudou\n' >"$G/com espaco.txt"
+  printf 'n1\n' >"$G/novo.txt"
+  printf 'c.txt\ns.txt\ncom espaco.txt\nturno.txt\nt.txt\n' >"$TMP_ALL/ml-t"
+  printf 'novo.txt\n' >"$TMP_ALL/ml-u"
+  : >"$TMP_ALL/ml-vazia"
+  printf '%s\t%s\n' "$ml_p1a" "$ml_ta" "$ml_p1b" "$ml_tb" >"$TMP_ALL/ml-m"
+  ml_lib() { "$TBASH" -c '. "$1/lib.sh"; shift; "$@"' _ "$SCRIPTS" "$@" | sort; }
+  ml_all="$(ml_lib kit_added_lines "$G" "$ml_base" "$TMP_ALL/ml-t" "$TMP_ALL/ml-u")"
+  ml_empty="$(ml_lib kit_added_lines_merge "$G" "$ml_base" "$TMP_ALL/ml-t" "$TMP_ALL/ml-u" "$TMP_ALL/ml-vazia")"
+  ml_none="$(ml_lib kit_added_lines_merge "$G" "$ml_base" "$TMP_ALL/ml-t" "$TMP_ALL/ml-u" "$TMP_ALL/ml-nao-existe")"
+  ml_got="$(ml_lib kit_added_lines_merge "$G" "$ml_base" "$TMP_ALL/ml-t" "$TMP_ALL/ml-u" "$TMP_ALL/ml-m")"
+  ml_want="$(printf '%s\n' $'c.txt\t3\tRES' $'com espaco.txt\t2\te2 mudou' $'novo.txt\t1\tn1' $'s.txt\t1\tmeu' $'turno.txt\t1\tturno' | sort)"
+  if [ -n "$ml_all" ] && [ "$ml_empty" = "$ml_all" ] && [ "$ml_none" = "$ml_all" ]; then ok "lib: kit_added_lines_merge sem merges é igual a kit_added_lines"
+  else ko "lib: kit_added_lines_merge sem merges é igual a kit_added_lines" "vazia=[$ml_empty] ausente=[$ml_none] todas=[$ml_all]"; fi
+  if [ "$ml_got" = "$ml_want" ]; then ok "lib: kit_added_lines_merge tira as linhas do outro lado e mantém as do turno com o número atual"
+  else ko "lib: kit_added_lines_merge tira as linhas do outro lado e mantém as do turno com o número atual" "$(printf '%s' "$ml_got" | tr '\n\t' '|:')"; fi
+  ml_ok="$(ml_lib kit_merge_lines "$G" "$ml_p1b" "$ml_tb" "$TMP_ALL/ml-t")"
+  mg_fakegit 128 diff
+  ml_err="$(PATH="$MG_PATH" ml_lib kit_merge_lines "$G" "$ml_p1b" "$ml_tb" "$TMP_ALL/ml-t")"
+  unset MG_PATH
+  if [ -n "$ml_ok" ] && [ -z "$ml_err" ]; then ok "lib: kit_merge_lines com erro de git não tira linha nenhuma"
+  else ko "lib: kit_merge_lines com erro de git não tira linha nenhuma" "normal=[$ml_ok] erro=[$ml_err]"; fi
+
+  # Gate com merge aberto: coupled_changes so sobre o que o turno escreveu.
+  MG_K='{"coupled_changes":[{"when":["db/**"],"require":["migrations/**"],"message":"Schema exige migração."}]}'
+  # mg_check <nome> <exit esperado> [texto que tem de aparecer | !texto que nao pode aparecer]...
+  mg_check() {
+    local name="$1" want="$2" t bad=""
+    shift 2
+    [ "$mg_c" = "$want" ] || bad="exit=$mg_c "
+    for t in "$@"; do
+      case "$t" in
+        !*) ! grep -qF -- "${t#!}" <<<"$mg_e$mg_o" || bad+="tem '${t#!}' " ;;
+        *) grep -qF -- "$t" <<<"$mg_e$mg_o" || bad+="sem '$t' " ;;
+      esac
+    done
+    if [ -z "$bad" ]; then ok "$name"; else ko "$name" "$bad$(head -c 400 <<<"$mg_e$mg_o")"; fi
+  }
+  # mg_base <kit.json>: main com db/ambos.sql e db/c.sql; lado traz db/so.sql, muda o topo de
+  # db/ambos.sql e conflita em db/c.sql; main muda o fim de db/ambos.sql e db/c.sql. Merge ainda nao aberto.
+  mg_base() {
+    mg_new mgab "$1"
+    mkdir -p "$G/db"
+    printf 'a\nb\nc\nd\ne\n' >"$G/db/ambos.sql"; printf 'c1\nc2\nc3\n' >"$G/db/c.sql"
+    git_q -C "$G" add -A; GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$G" commit -m db
+    mg_side lado db/so.sql 'so do lado'
+    mg_side lado db/ambos.sql $'A\nb\nc\nd\ne'
+    mg_side lado db/c.sql $'c1\nLADO\nc3'
+    printf 'a\nb\nc\nd\nE\n' >"$G/db/ambos.sql"; printf 'c1\nMAIN\nc3\n' >"$G/db/c.sql"
+    git_q -C "$G" add -A; GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$G" commit -m main
+  }
+  mg_merge() { git_q -C "$G" merge --no-commit --no-ff "$@"; }
+
+  # So do outro lado e mesclado dos dois lados, sem edicao: libera e notifica concluido.
+  mg_new mgsep "${MG_K%\}},\"notify\":{\"done\":true,\"done_min_seconds\":0}}"
+  mkdir -p "$G/db"; printf 'a\nb\nc\nd\ne\n' >"$G/db/ambos.sql"
+  git_q -C "$G" add -A; GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$G" commit -m db
+  mg_side lado db/so.sql 'so do lado'
+  mg_side lado db/ambos.sql $'A\nb\nc\nd\ne'
+  printf 'a\nb\nc\nd\nE\n' >"$G/db/ambos.sql"; git_q -C "$G" commit -am main
+  mkdir -p "$G/.git/info"; printf '.claude/state/\n' >"$G/.git/info/exclude"
+  mg_prompt; mg_merge lado
+  KIT_NOTIFY_DRY_RUN=1 KIT_NOTIFY_PLATFORM=linux mg_gate
+  mg_check "verify-gate merge aberto: arquivo só do outro lado e mesclado sem conflito não disparam a regra" 0 '!coupled_changes' '!db/' '![merge]' 'concluído'
+
+  mg_base "$MG_K"; mg_prompt; mg_merge lado; mg_gate
+  mg_check "verify-gate merge aberto: conflito não resolvido continua cobrado" 2 'disparado por: db/c.sql' '!db/so.sql' '!db/ambos.sql'
+  printf 'c1\nRES\nc3\n' >"$G/db/c.sql"; git_q -C "$G" add db/c.sql; mg_gate
+  mg_check "verify-gate merge aberto: conflito resolvido à mão continua cobrado" 2 'disparado por: db/c.sql' '!db/so.sql'
+  printf 'x\n' >>"$G/db/so.sql"; mg_gate
+  mg_check "verify-gate merge aberto: arquivo do outro lado editado à mão é cobrado" 2 'db/so.sql'
+  printf 'n\n' >"$G/db/nr.sql"; mg_gate
+  mg_check "verify-gate merge aberto: não rastreado criado durante o merge é cobrado" 2 'db/nr.sql'
+
+  # Modificado de um lado e apagado do outro: nao mesclado no indice e cobrado; resolvido igual ao automatico, sai.
+  mg_new mgmd "$MG_K"
+  mkdir -p "$G/db"; printf 'v1\n' >"$G/db/md.sql"
+  git_q -C "$G" add -A; GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$G" commit -m db
+  git_q -C "$G" checkout -b apaga; git_q -C "$G" rm db/md.sql
+  GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$G" commit -m apaga; git_q -C "$G" checkout main
+  printf 'v2\n' >"$G/db/md.sql"; git_q -C "$G" commit -am muda
+  mg_prompt; mg_merge apaga; mg_gate
+  mg_check "verify-gate merge aberto: modificado contra apagado não mesclado no índice é cobrado" 2 'db/md.sql'
+  git_q -C "$G" add db/md.sql; mg_gate
+  mg_check "verify-gate merge aberto: conflito sem marcador resolvido igual ao automático sai da lista" 0 '!db/md.sql'
+
+  # Rerere: resolucao gravada antes e reaplicada no turno continua cobrada.
+  mg_base "$MG_K"
+  git_q -C "$G" config rerere.enabled true; git_q -C "$G" config rerere.autoupdate true
+  git_q -C "$G" merge lado; printf 'c1\nRES\nc3\n' >"$G/db/c.sql"; git_q -C "$G" add db/c.sql; git_q -C "$G" commit -m resolvido
+  git_q -C "$G" reset --hard HEAD~1
+  mg_prompt; mg_merge lado; mg_gate
+  if grep -qx RES <"$G/db/c.sql"; then mg_check "verify-gate merge aberto: conflito resolvido pelo rerere é cobrado" 2 'db/c.sql' '!db/so.sql'
+  else ko "verify-gate merge aberto: conflito resolvido pelo rerere é cobrado" "rerere não reaplicou"; fi
+
+  # require satisfeito so pelo que veio do merge nao vale.
+  mg_new mgreq "$MG_K"
+  mkdir -p "$G/db"; printf 'meu\n' >"$G/db/meu.sql"
+  git_q -C "$G" add -A; GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$G" commit -m meu
+  mg_side lado migrations/001.sql 'm'
+  mg_prompt; mg_merge lado; printf 'x\n' >>"$G/db/meu.sql"; mg_gate
+  mg_check "verify-gate merge aberto: require presente só no que veio do merge não satisfaz a regra" 2 'disparado por: db/meu.sql' '!migrations/001.sql'
+
+  # Commit normal do turno antes do merge continua cobrado.
+  mg_base "$MG_K"; mg_prompt
+  printf 't\n' >"$G/db/turno.sql"; git_q -C "$G" add -A; git_q -C "$G" commit -m turno
+  mg_side outro outro.txt 'o'
+  mg_merge outro; mg_gate
+  mg_check "verify-gate merge aberto: commit normal do turno antes do merge continua cobrado" 2 'db/turno.sql'
+
+  # Merge aberto antes do prompt: mesmo tratamento.
+  mg_base "$MG_K"; mg_side limpo db/limpo.sql 'l'; mg_merge limpo; mg_prompt; mg_gate
+  mg_check "verify-gate merge aberto antes do turno: sem edição libera" 0 '!db/limpo.sql'
+  printf 'x\n' >>"$G/db/ambos.sql"; mg_gate
+  mg_check "verify-gate merge aberto antes do turno: edição manual é cobrada" 2 'db/ambos.sql' '!db/limpo.sql'
+
+  # verify_on_stop e key_parity seguem com a lista inteira.
+  mg_new mgcmd '{"commands":{"t":"false"},"verify_on_stop":["t"],"source_globs":["src/**"],"key_parity":[{"files":["i18n/pt.json","i18n/en.json"],"message":"Chaves iguais."}]}'
+  mkdir -p "$G/i18n"; printf '{"a":1}\n' >"$G/i18n/pt.json"; printf '{"a":1}\n' >"$G/i18n/en.json"
+  git_q -C "$G" add -A; GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$G" commit -m i18n
+  mg_side lado src/a.ts 'x'
+  mg_side lado i18n/pt.json '{"a":1,"b":2}'
+  mg_prompt; mg_merge lado; mg_gate
+  mg_check "verify-gate merge aberto: verify_on_stop e key_parity continuam com o que veio do merge" 2 'b falta em' 'false'
+
+  # Outro lado com commit feito no turno: nao separa.
+  mg_base "$MG_K"; mg_prompt
+  git_q -C "$G" checkout -b novo; mkdir -p "$G/db"; printf 'n\n' >"$G/db/novo.sql"; git_q -C "$G" add -A; git_q -C "$G" commit -m novo
+  git_q -C "$G" checkout main; mg_merge novo; mg_gate
+  mg_check "verify-gate merge aberto: outro lado com commit do turno é cobrado inteiro" 2 'db/novo.sql' \
+    "[merge] não foi possível separar o que veio do merge em ${G##*/}: outro lado com commit feito neste turno"
+  if [ "$(grep -c '^kit verify-gate:' <<<"$mg_e")" = 1 ]; then ok "verify-gate merge: linha [merge] não repete o cabeçalho kit verify-gate"
+  else ko "verify-gate merge: linha [merge] não repete o cabeçalho kit verify-gate" "$mg_e"; fi
+
+  # Commit antigo refeito com --amend no turno: data do autor antiga, data do commit nova.
+  mg_base "$MG_K"; mg_side antiga db/antiga.sql 'a'; mg_prompt
+  git_q -C "$G" checkout antiga; git_q -C "$G" commit --amend --no-edit; git_q -C "$G" checkout main
+  mg_merge antiga; mg_gate
+  mg_check "verify-gate merge: commit antigo refeito com --amend no turno conta como do turno" 2 'db/antiga.sql' '[merge]' 'outro lado com commit feito neste turno'
+
+  # Sem a marca desta sessao.
+  mg_base "$MG_K"; mg_prompt; mg_merge lado; mg_gate outra
+  mg_check "verify-gate merge: sem a marca do início do turno não separa" 2 'db/so.sql' '[merge]' 'sem a marca do início do turno'
+
+  # Git antigo, erro do merge-tree, merge de tres lados.
+  mg_new mgfake "$MG_K"; mg_side lado db/so.sql 's'; mg_prompt; mg_merge lado
+  mg_fakegit 129; mg_gate
+  mg_check "verify-gate merge: git sem merge-tree --write-tree cobra tudo e avisa" 2 'db/so.sql' '[merge]' 'git sem merge-tree --write-tree (anterior ao 2.38)'
+  mg_fakegit 2; mg_gate
+  mg_check "verify-gate merge: erro do git merge-tree cobra tudo e avisa" 2 'db/so.sql' '[merge]' 'erro do git merge-tree'
+  mg_fakegit 128 log; mg_gate; unset MG_PATH
+  mg_check "verify-gate merge: erro ao ler as datas do outro lado cobra tudo e avisa" 2 'db/so.sql' '[merge]' 'erro do git merge-tree'
+  mg_fakegit 2
+  mg_gate mg true
+  mg_check "verify-gate merge: com stop_hook_active a linha [merge] vai no systemMessage" 0 'systemMessage' '[merge] não foi possível separar' 'erro do git merge-tree'
+  unset MG_PATH
+  mg_new mgoct "$MG_K"; mg_side o1 db/o1.sql '1'; mg_side o2 db/o2.sql '2'; mg_prompt; mg_merge o1 o2; mg_gate
+  mg_check "verify-gate merge: merge aberto de três lados cobra tudo e avisa" 2 'db/o1.sql' 'db/o2.sql' '[merge]' 'merge com mais de dois pais'
+
+  # Merge nao separavel sem regra violada: libera sem [merge].
+  mg_new mgnada '{"coupled_changes":[{"when":["nada/**"],"require":["migrations/**"]}]}'
+  mg_side lado db/so.sql 's'; mg_prompt; mg_merge lado; mg_fakegit 129; mg_gate; unset MG_PATH
+  mg_check "verify-gate merge: merge não separável sem regra violada libera sem [merge]" 0 '![merge]'
+
+  # Dois repositorios com o mesmo motivo: uma linha por repositorio.
+  P="$(mktemp -d "$TMP_ALL/mgdois.XXXXXX")"; MT="$(mktemp -d "$TMP_ALL/mgdois-t.XXXXXX")"
+  mkdir -p "$P/.claude"
+  printf '%s\n' '{"coupled_changes":[{"when":["*/db/**"],"require":["migrations/**"],"message":"Schema exige migração."}]}' >"$P/.claude/kit.json"
+  for r in api web; do
+    mkdir -p "$P/$r"; printf 'x\n' >"$P/$r/x.txt"; git_q init "$P/$r"; git_q -C "$P/$r" add -A
+    GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$P/$r" commit -m init
+    G="$P/$r"; mg_side lado db/so.sql 's'
+  done
+  G="$P"; mg_prompt
+  for r in api web; do git_q -C "$P/$r" merge --no-commit --no-ff lado; done
+  mg_fakegit 129; mg_gate; unset MG_PATH
+  mg_check "verify-gate merge: uma linha [merge] por repositório" 2 \
+    '[merge] não foi possível separar o que veio do merge em api: git sem' '[merge] não foi possível separar o que veio do merge em web: git sem'
+
+  # diff_deny com merge aberto: so as linhas que o turno escreveu.
+  MG_DD='{"diff_deny":[{"pattern":"^proibido","message":"Linha proibida."}]}'
+  # mg_ddbase <kit.json>: lado traz db/so.sql com linha proibida e conflita em c.txt com outra.
+  mg_ddbase() {
+    mg_new mgdd "$1"
+    printf 'c1\nc2\nc3\n' >"$G/c.txt"; git_q -C "$G" add -A
+    GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$G" commit -m c
+    mg_side lado db/so.sql 'proibido lado'
+    mg_side lado c.txt $'c1\nproibido conflito\nc3'
+    printf 'c1\nMAIN\nc3\n' >"$G/c.txt"; git_q -C "$G" commit -am main
+  }
+  mg_ddbase "$MG_DD"; mg_prompt; mg_merge lado
+  printf 'c1\nproibido conflito\nc3\n' >"$G/c.txt"; git_q -C "$G" add c.txt; mg_gate
+  mg_check "verify-gate merge aberto: diff_deny ignora linha proibida do outro lado, inclusive no conflito resolvido" 0 '!proibido'
+  printf 'c1\nproibido conflito\nproibido res\nc3\n' >"$G/c.txt"; printf 'proibido meu\n' >>"$G/db/so.sql"; printf 'proibido novo\n' >"$G/novo.txt"; mg_gate
+  mg_check "verify-gate merge aberto: diff_deny cobra a resolução, a edição e o não rastreado com a linha atual" 2 \
+    'c.txt:3: proibido res' 'db/so.sql:2: proibido meu' 'novo.txt:1: proibido novo' '!c.txt:2:' '!db/so.sql:1:'
+  mg_ddbase "${MG_DD%\}\]\}},\"files\":[\"src/**\"]}]}"; mg_prompt; mg_merge lado
+  printf 'c1\nproibido res\nc3\n' >"$G/c.txt"; git_q -C "$G" add c.txt; mg_gate
+  mg_check "verify-gate merge aberto: diff_deny com files ignora a resolução fora dos globs" 0 '!proibido'
+  mg_ddbase "$MG_DD"; mg_prompt
+  printf 'proibido turno\n' >"$G/turno.txt"; git_q -C "$G" add -A; git_q -C "$G" commit -m turno
+  mg_merge lado; git_q -C "$G" checkout --ours c.txt; git_q -C "$G" add c.txt; mg_gate
+  mg_check "verify-gate merge aberto: diff_deny cobra linha de commit do turno antes do merge" 2 'turno.txt:1: proibido turno' '!db/so.sql:1:'
+  mg_ddbase "$MG_DD"; mg_prompt; mg_merge lado; git_q -C "$G" checkout --ours c.txt; git_q -C "$G" add c.txt
+  mg_fakegit 129; mg_gate; unset MG_PATH
+  mg_check "verify-gate merge aberto não separável: diff_deny cobra a linha do outro lado" 2 'db/so.sql:1: proibido lado' '[merge]'
+
+  # Merge commitado no intervalo do turno.
+  mg_new mgmc "$MG_K"; mg_side lado db/so.sql 's'; mg_prompt; git_q -C "$G" merge --no-ff -m m lado; mg_gate
+  mg_check "verify-gate merge commitado: sem conflito não acrescenta nada" 0 '!db/so.sql' '![merge]'
+  mg_side lado2 db/so2.sql 's'; mg_merge lado2; mg_gate
+  mg_check "verify-gate merge commitado e merge aberto separáveis no mesmo turno: libera" 0 '!db/so'
+  mg_base "$MG_K"; mg_prompt; mg_merge lado
+  printf 'c1\nRES\nc3\n' >"$G/db/c.sql"; git_q -C "$G" add -A; git_q -C "$G" commit -m m; mg_gate
+  mg_check "verify-gate merge commitado: conflito resolvido é cobrado" 2 'disparado por: db/c.sql' '!db/so.sql' '!db/ambos.sql'
+  printf 'o\n' >"$G/db/outro.sql"; git_q -C "$G" add -A; git_q -C "$G" commit -m outro; mg_gate
+  mg_check "verify-gate merge commitado e commit normal depois: cobra os dois e nada do outro lado" 2 'disparado por: db/c.sql, db/outro.sql' '!db/so.sql' '!db/ambos.sql'
+
+  mg_ddbase "$MG_DD"; mg_prompt; mg_merge lado
+  printf 'c1\nproibido conflito\nc3\n' >"$G/c.txt"; git_q -C "$G" add -A; git_q -C "$G" commit -m m; mg_gate
+  mg_check "verify-gate merge commitado: diff_deny ignora linha do outro lado" 0 '!proibido'
+  printf 'c1\nproibido conflito\nproibido res\nc3\n' >"$G/c.txt"; git_q -C "$G" commit -am res; mg_gate
+  mg_check "verify-gate merge commitado e commit depois: diff_deny cobra a linha do commit com o número atual" 2 'c.txt:3: proibido res' '!c.txt:2:' '!db/so.sql:1:'
+  mg_ddbase "$MG_DD"; mg_prompt; mg_merge lado
+  printf 'proibido topo\nc1\nproibido conflito\nproibido res\nc3\n' >"$G/c.txt"; git_q -C "$G" add -A; git_q -C "$G" commit -m m; mg_gate
+  mg_check "verify-gate merge commitado: diff_deny cobra a linha escrita na resolução com o número atual" 2 \
+    'c.txt:1: proibido topo' 'c.txt:4: proibido res' '!c.txt:3:' '!db/so.sql:1:'
+
+  # Fast-forward que traz commit de merge: o que entrou pelo merge sai; commit direto continua.
+  mg_new mgff "$MG_K"; mg_side lado db/so.sql 's'
+  git_q -C "$G" checkout -b x; git_q -C "$G" merge --no-ff -m mx lado; git_q -C "$G" checkout main
+  mg_prompt; git_q -C "$G" merge --ff-only x; mg_gate
+  mg_check "verify-gate fast-forward com commit de merge: o que veio pelo merge sai" 0 '!db/so.sql'
+  mg_new mgff2 "$MG_K"; mg_side lado db/so.sql 's'
+  mg_side x db/direto.sql 'd'; git_q -C "$G" checkout x; git_q -C "$G" merge --no-ff -m mx lado; git_q -C "$G" checkout main
+  mg_prompt; git_q -C "$G" merge --ff-only x; mg_gate
+  mg_check "verify-gate fast-forward com commit de merge e commit direto: só o direto é cobrado" 2 'disparado por: db/direto.sql' '!db/so.sql'
+
+  # Commit do turno numa branch e merge commitado dela: nao separa.
+  mg_new mgmct "$MG_K"; mg_prompt
+  git_q -C "$G" checkout -b novo; mkdir -p "$G/db"; printf 'n\n' >"$G/db/novo.sql"; git_q -C "$G" add -A; git_q -C "$G" commit -m novo
+  git_q -C "$G" checkout main; git_q -C "$G" merge --no-ff -m m novo; mg_gate
+  mg_check "verify-gate merge commitado com commit do turno no outro lado: cobra tudo e avisa" 2 'db/novo.sql' '[merge]' 'outro lado com commit feito neste turno'
+
+  # Inicio do turno que nao e ancestral do HEAD: diff unico de hoje, sem [merge].
+  mg_new mgdiv "$MG_K"; printf 'b\n' >"$G/b.txt"; git_q -C "$G" add -A; git_q -C "$G" commit -m b
+  mg_side lado db/so.sql 's' main~1; mg_prompt; git_q -C "$G" reset --hard HEAD~1; git_q -C "$G" merge --no-ff -m m lado; mg_gate
+  mg_check "verify-gate início do turno fora do histórico: cobra pelo diff único, sem [merge]" 2 'db/so.sql' '![merge]'
+
+  # Merge de tres pais no intervalo: cobrado inteiro; o separavel do lado continua separado.
+  mg_new mgtres "$MG_K"; mg_side lado db/so.sql 's'; mg_side o1 db/o1.sql '1'; mg_side o2 db/o2.sql '2'
+  mg_side o3 db/o3.sql '3'; mg_side o4 db/o4.sql '4'; mg_prompt
+  git_q -C "$G" merge --no-ff -m m lado; git_q -C "$G" merge --no-ff -m oct o1 o2; mg_gate
+  mg_check "verify-gate merge de três pais no intervalo: só ele é cobrado, com [merge]" 2 'db/o1.sql' 'db/o2.sql' '!db/so.sql' \
+    "[merge] não foi possível separar o que veio do merge em ${G##*/}: merge com mais de dois pais"
+  git_q -C "$G" merge --no-ff -m oct2 o3 o4; mg_gate
+  if [ "$(grep -c '^\[merge\]' <<<"$mg_e")" = 1 ]; then ok "verify-gate merge: dois merges com o mesmo motivo dão uma linha [merge]"
+  else ko "verify-gate merge: dois merges com o mesmo motivo dão uma linha [merge]" "$mg_e"; fi
+
+  # Teto: 20 merges sao separados; com 21 nenhum e, e o merge aberto continua tratado.
+  mg_new mgteto "$MG_K"; mg_prompt
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21; do mg_side "b$i" "db/f$i.sql" "$i"; done
+  mg_side aberto db/aberto.sql 'a'
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do git_q -C "$G" merge --no-ff -m "m$i" "b$i"; done
+  mg_gate
+  mg_check "verify-gate merge: 20 merges no intervalo são separados" 0 '!db/f'
+  git_q -C "$G" merge --no-ff -m m21 b21; mg_merge aberto; mg_gate
+  mg_check "verify-gate merge: com 21 merges nenhum é separado e o aberto continua tratado" 2 'db/f1.sql' 'db/f21.sql' '!db/aberto.sql' \
+    '[merge]' 'mais de 20 merges desde o início do turno'
+
+  # Falha longa junto com [merge]: a mensagem continua cabendo no limite.
+  mg_new mglongo '{"commands":{"t":"bash longo.sh"},"verify_on_stop":["t"],"source_globs":["src/**"]}'
+  printf '%s\n' 'awk '"'"'BEGIN { for (i = 0; i < 80; i++) { s = ""; for (j = 0; j < 300; j++) s = s "x"; print s }; exit 1 }'"'" >"$G/longo.sh"
+  git_q -C "$G" add -A; git_q -C "$G" commit -m longo
+  mg_side lado src/a.ts 'a'; mg_prompt; mg_merge lado; mg_fakegit 129; mg_gate; unset MG_PATH
+  if [ "$mg_c" = 2 ] && [ "${#mg_e}" -le 10000 ] && grep -qF '[merge] não foi possível separar' <<<"$mg_e" && grep -qF 'cortado' <<<"$mg_e"; then
+    ok "verify-gate merge: falha longa e linha [merge] cabem no limite da mensagem"
+  else ko "verify-gate merge: falha longa e linha [merge] cabem no limite da mensagem" "exit=$mg_c tamanho=${#mg_e}"; fi
+
+  # Pasta-mae com dois repositorios: merge aberto so em api.
+  P="$(mktemp -d "$TMP_ALL/mgmulti.XXXXXX")"; MT="$(mktemp -d "$TMP_ALL/mgmulti-t.XXXXXX")"
+  mkdir -p "$P/.claude" "$P/api/db" "$P/web/db"
+  printf '%s\n' '{"coupled_changes":[{"when":["api/db/**","web/db/**"],"require":["migrations/**"],"message":"Schema exige migração."}]}' >"$P/.claude/kit.json"
+  for r in api web; do
+    printf 'x\n' >"$P/$r/db/x.sql"; git_q init "$P/$r"; git_q -C "$P/$r" add -A
+    GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$P/$r" commit -m init
+  done
+  G="$P/api"; mg_side lado db/so.sql 's'
+  G="$P"; mg_prompt
+  git_q -C "$P/api" merge --no-commit --no-ff lado; printf 'y\n' >>"$P/web/db/x.sql"; mg_gate
+  mg_check "verify-gate merge aberto em um de dois repositórios: só o outro é cobrado" 2 'web/db/x.sql' '!api/db/so.sql'
+
   # ts-lsp: sem o comando de medicao de memoria, o guard avisa uma vez no stderr e segue repassando.
   if command -v node >/dev/null 2>&1; then
     GD="$(mktemp -d "$TMP_ALL/tsmed.XXXXXX")"
@@ -2251,6 +2653,16 @@ if [ -z "$FILTER" ]; then
   grep -qF 'modo do zero' "$REPO/README.md" && grep -qF '## Modo do zero' "$REPO/docs/reference.md" || zero_bad+="docs "
   if [ -z "$zero_bad" ]; then ok "init: modo do zero entrevista, cria o esqueleto sem commit e volta aos passos"
   else ko "init: modo do zero entrevista, cria o esqueleto sem commit e volta aos passos" "$zero_bad"; fi
+  # Gate com merge documentado e versao do plugin com secao no CHANGELOG.
+  mg_doc_bad=""
+  for want in '[merge] não foi possível separar' 'resultado automático' 'mais de 20 merges desde o início do turno' 'Não cobre: fast-forward'; do
+    grep -qF -- "$want" "$REPO/docs/reference.md" || mg_doc_bad+="reference:'$want' "
+  done
+  grep -qF '**Merge não é mudança do turno' "$REPO/docs/design.md" && grep -qF 'merge-tree' "$REPO/docs/design.md" || mg_doc_bad+="design "
+  mg_ver="$(jq -r '.version' "$REPO/plugins/kit/.claude-plugin/plugin.json" | tr -d '\r')"
+  tr -d '\r' <"$REPO/CHANGELOG.md" | grep -qxF "## $mg_ver" || mg_doc_bad+="CHANGELOG sem $mg_ver "
+  if [ -z "$mg_doc_bad" ]; then ok "docs: gate com merge documentado e versão do plugin no CHANGELOG"
+  else ko "docs: gate com merge documentado e versão do plugin no CHANGELOG" "$mg_doc_bad"; fi
   readme_adv="$(awk '/^## Avançado \(opcional\)/ { on = 1; next } on && /^## / { on = 0 } on' "$REPO/README.md")"
   if grep -qF '/run-skill-generator' <<<"$readme_adv" && grep -qF '/verify' <<<"$readme_adv" &&
     [ "$(grep -c 'run-skill-generator' "$REPO/README.md")" = "$(grep -c 'run-skill-generator' <<<"$readme_adv")" ]; then

@@ -4,6 +4,13 @@ O que mudou em cada versão, do ponto de vista de quem usa o kit. Depois de atua
 
 Versões anteriores à 0.9.3 estão nas tags do repositório.
 
+## 0.10.13
+
+### Corrigido
+
+- **Merge não barra mais o fim do turno por arquivo que o turno não escreveu.** Com merge aberto, ou com commit de merge desde o início do turno, `coupled_changes` e `diff_deny` cobram só o que difere do resultado automático do merge: resolução de conflito, edição manual e commits do turno. Conflito ainda não resolvido continua cobrado. `verify_on_stop` e `key_parity` seguem vendo tudo o que veio do merge.
+- **Na dúvida, o gate cobra tudo e diz por quê.** Merge que não dá para separar (git anterior ao 2.38, erro do `git merge-tree`, mais de dois pais, outro lado com commit feito no turno, sem a marca do início do turno, mais de 20 merges no turno) é cobrado inteiro, e a mensagem de bloqueio ganha a linha `[merge] não foi possível separar o que veio do merge em <repositório>: <motivo>`.
+
 ## 0.10.12
 
 ### Novo
