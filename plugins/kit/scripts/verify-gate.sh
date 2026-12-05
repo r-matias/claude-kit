@@ -57,8 +57,9 @@ MULTI=0
 TMPD="$(mktemp -d)"
 trap 'rm -rf "$TMPD"' EXIT
 
-# Arquivos dos commits feitos neste turno: do HEAD gravado no UserPromptSubmit (<base>, de
-# kit_turn_mark) ate o HEAD de agora. Uso: turn_committed <repo> <base>
+# Arquivos dos commits feitos neste turno: de <base> (o HEAD gravado no UserPromptSubmit, de
+# kit_turn_mark, ou o ponto de partida de kit_head_sep_to) ate o HEAD de agora.
+# Uso: turn_committed <repo> <base>
 turn_committed() {
   [ -n "$2" ] || return 0
   git -c core.quotepath=off -C "$1" diff --name-only "$2" HEAD 2>/dev/null
@@ -96,8 +97,8 @@ merge_open_part() {
   return 0
 }
 
-# Parte "commitados" da segunda lista: com merge separavel no intervalo (<inicio do turno>..HEAD,
-# primeiro pai), imprime a uniao commit a commit: do merge separavel, so o que difere do resultado
+# Parte "commitados" da segunda lista: com merge separavel no intervalo (<base>..HEAD, primeiro pai;
+# <base> e a marca do turno ou o ponto de partida dos commits do turno), imprime a uniao commit a commit: do merge separavel, so o que difere do resultado
 # automatico dos seus dois pais; dos outros commits, o diff contra o primeiro pai. Grava
 # "P1<TAB>arvore" em $TMPD/mg-<k> e sai com 0. Sem merge separavel, ou com erro de git no meio,
 # sai com 1 e vale a parte "commitados" de hoje (cobra tudo).
@@ -151,12 +152,14 @@ abs_paths() {
 }
 
 # Arquivos alterados de todos os repositorios, caminho absoluto. $TMPD/all (comandos e key_parity):
-# diff contra HEAD + nao rastreados + commitados no turno. $TMPD/own (coupled_changes e diff_deny):
-# o mesmo sem o que veio de merge separavel; $TMPD/mg-<k> guarda os merges separados do k-esimo
-# repositorio (mesma ordem de REPOS que o dd_collect usa).
+# diff contra HEAD + nao rastreados + commitados desde a marca. $TMPD/own (coupled_changes e
+# diff_deny): o mesmo sem o que veio de merge separavel e sem os commits que vieram de fora (a parte
+# commitada parte de $TMPD/hb-<k>); $TMPD/mg-<k> guarda os merges separados e $TMPD/hb-<k> a base
+# do k-esimo repositorio (mesma ordem de REPOS que o dd_collect usa).
 : >"$TMPD/all"
 : >"$TMPD/own"
 : >"$TMPD/merge-notes"
+: >"$TMPD/head-notes"
 k=0
 for repo in ${REPOS[@]+"${REPOS[@]}"}; do
   k=$((k + 1))
@@ -170,8 +173,27 @@ for repo in ${REPOS[@]+"${REPOS[@]}"}; do
   cat "$TMPD/p-wt" "$TMPD/p-un" "$TMPD/p-co" | abs_paths "$repo" >>"$TMPD/all"
   wt="$TMPD/p-wt"
   co="$TMPD/p-co"
+  # Commits que vieram de fora (fast-forward, troca de branch, reset): a parte propria parte do
+  # primeiro deles; sem separar, vale a marca.
+  hb="$base"
+  KIT_HEAD_START=""
+  KIT_HEAD_WHY=""
+  if [ -n "$base" ]; then
+    head="$(git -C "$repo" rev-parse --verify -q HEAD 2>/dev/null | tr -d '\r')"
+    if [ -n "$head" ] && [ "$head" != "$base" ]; then
+      kit_head_sep_to "$repo" "$base" "$(kit_turn_time "$repo" "$SID")" "$head"
+      if [ -n "$KIT_HEAD_START" ]; then
+        hb="$KIT_HEAD_START"
+        turn_committed "$repo" "$hb" >"$TMPD/p-hco"
+        co="$TMPD/p-hco"
+      elif [ -n "$KIT_HEAD_WHY" ]; then
+        printf '%s\t%s\n' "$repo" "$KIT_HEAD_WHY" >>"$TMPD/head-notes"
+      fi
+    fi
+  fi
+  printf '%s' "$hb" >"$TMPD/hb-$k"
   merge_open_part "$repo" "$k" >"$TMPD/p-own" && wt="$TMPD/p-own"
-  merge_committed_part "$repo" "$k" "$base" >"$TMPD/p-oco" && co="$TMPD/p-oco"
+  merge_committed_part "$repo" "$k" "$hb" >"$TMPD/p-oco" && co="$TMPD/p-oco"
   cat "$wt" "$TMPD/p-un" "$co" | abs_paths "$repo" >>"$TMPD/own"
 done
 [ -s "$TMPD/all" ] || [ -s "$TMPD/own" ] || finish
@@ -417,8 +439,8 @@ run_coupled() {
   done
 }
 
-# Linhas adicionadas dos alterados da raiz (sem apagados, sem o proprio kit.json e sem as que vieram
-# de merge separavel, listados em $TMPD/mg-<k>) em $TMPD/dd-all,
+# Linhas adicionadas dos alterados da raiz desde $TMPD/hb-<k> (sem apagados, sem o proprio kit.json
+# e sem as que vieram de merge separavel, listados em $TMPD/mg-<k>) em $TMPD/dd-all,
 # como "caminho-relativo-a-raiz<TAB>linha<TAB>texto". Um git ls-files e um git diff por repositorio.
 dd_collect() {
   local rel abs r best idx k base
@@ -445,7 +467,8 @@ dd_collect() {
     r="$(cat "$TMPD/ddr-$idx")"
     kit_path_batches "" git --literal-pathspecs -c core.quotepath=off -C "$r" ls-files -- <"$k" 2>/dev/null | tr -d '\r' >"$TMPD/dd-tracked"
     grep -vxF -f "$TMPD/dd-tracked" "$k" >"$TMPD/dd-untracked"
-    base="$(kit_turn_base "$r" "$SID")"
+    base="$(cat "$TMPD/hb-$idx" 2>/dev/null)"
+    [ -n "$base" ] || base="$(kit_turn_base "$r" "$SID")"
     kit_added_lines_merge "$r" "$base" "$TMPD/dd-tracked" "$TMPD/dd-untracked" "$TMPD/mg-$idx" |
       R="$r" K="$KIT_ROOT" awk '{ p = ENVIRON["R"] "/"; k = ENVIRON["K"] "/"; t = $0; f = t; sub(/\t.*/, "", f); sub(/^[^\t]*/, "", t)
         f = p f; if (index(f, k) == 1) f = substr(f, length(k) + 1); print f t }' >>"$TMPD/dd-all"
@@ -609,6 +632,11 @@ if [ "${#FAILS[@]}" -gt 0 ]; then
     [ -n "$nwhy" ] || continue
     notes+=$'\n'"[merge] não foi possível separar o que veio do merge em $(repo_name "$nrepo"): $nwhy"
   done < <(sort -u "$TMPD/merge-notes")
+  # Commits de fora que nao puderam ser separados: idem, depois das linhas [merge].
+  while IFS=$'\t' read -r nrepo nwhy; do
+    [ -n "$nwhy" ] || continue
+    notes+=$'\n'"[head] não foi possível separar os commits que vieram de fora em $(repo_name "$nrepo"): $nwhy"
+  done < <(sort -u "$TMPD/head-notes")
   [ "$ACTIVE" = "true" ] || fit_fails $((9000 - ${#notes} - 8 * ${#FAILS[@]}))
   report="$(
     n=0

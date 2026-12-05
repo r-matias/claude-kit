@@ -4,6 +4,13 @@ O que mudou em cada versão, do ponto de vista de quem usa o kit. Depois de atua
 
 Versões anteriores à 0.9.3 estão nas tags do repositório.
 
+## 0.10.14
+
+### Corrigido
+
+- **Pull, troca de branch e reset não barram mais o fim do turno por commit de outra pessoa.** Quando o HEAD anda no turno por `git pull` ou `git merge` em fast-forward, `git switch`/`checkout` ou `git reset`, `coupled_changes` e `diff_deny` cobram só os commits do turno. Commit de fora é o que tem data anterior ao início do turno e não foi criado no turno, pelo reflog do HEAD. Commit do turno continua cobrado, inclusive depois de pull, em branch trazida por fast-forward e depois de trocar de branch e voltar. `verify_on_stop` e `key_parity` seguem vendo tudo.
+- **Na dúvida, o gate cobra tudo e diz por quê.** Quando não dá para separar (reflog do HEAD desligado, rebase ou cherry-pick no turno, mais de 200 entradas no reflog, commit do turno no meio dos de fora, erro do git), a mensagem de bloqueio ganha a linha `[head] não foi possível separar os commits que vieram de fora em <repositório>: <motivo>`.
+
 ## 0.10.13
 
 ### Corrigido

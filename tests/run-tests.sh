@@ -2552,15 +2552,16 @@ if [ -z "$FILTER" ] || [[ "guardas" == *"$FILTER"* ]]; then
   mg_check "verify-gate merge commitado: diff_deny cobra a linha escrita na resolução com o número atual" 2 \
     'c.txt:1: proibido topo' 'c.txt:4: proibido res' '!c.txt:3:' '!db/so.sql:1:'
 
-  # Fast-forward que traz commit de merge: o que entrou pelo merge sai; commit direto continua.
+  # Fast-forward que traz commit de merge: o que entrou pelo merge sai; commit direto de fora tambem.
   mg_new mgff "$MG_K"; mg_side lado db/so.sql 's'
   git_q -C "$G" checkout -b x; git_q -C "$G" merge --no-ff -m mx lado; git_q -C "$G" checkout main
   mg_prompt; git_q -C "$G" merge --ff-only x; mg_gate
   mg_check "verify-gate fast-forward com commit de merge: o que veio pelo merge sai" 0 '!db/so.sql'
   mg_new mgff2 "$MG_K"; mg_side lado db/so.sql 's'
-  mg_side x db/direto.sql 'd'; git_q -C "$G" checkout x; git_q -C "$G" merge --no-ff -m mx lado; git_q -C "$G" checkout main
+  mg_side x db/direto.sql 'd'; git_q -C "$G" checkout x
+  GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$G" merge --no-ff -m mx lado; git_q -C "$G" checkout main
   mg_prompt; git_q -C "$G" merge --ff-only x; mg_gate
-  mg_check "verify-gate fast-forward com commit de merge e commit direto: só o direto é cobrado" 2 'disparado por: db/direto.sql' '!db/so.sql'
+  mg_check "verify-gate head: fast-forward de commit de merge e commit direto, os dois de fora, libera" 0 '!db/direto.sql' '!db/so.sql'
 
   # Commit do turno numa branch e merge commitado dela: nao separa.
   mg_new mgmct "$MG_K"; mg_prompt
@@ -2616,6 +2617,280 @@ if [ -z "$FILTER" ] || [[ "guardas" == *"$FILTER"* ]]; then
   git_q -C "$P/api" merge --no-commit --no-ff lado; printf 'y\n' >>"$P/web/db/x.sql"; mg_gate
   mg_check "verify-gate merge aberto em um de dois repositórios: só o outro é cobrado" 2 'web/db/x.sql' '!api/db/so.sql'
 
+  # Fast-forward e troca de branch: hd_new <nome> <kit.json> cria o upstream U (main, commit inicial
+  # de 2020 com o kit.json), o clone G e MT. hd_up <arquivo> <conteudo>: commit de 2020 no upstream.
+  hd_new() {
+    U="$(mktemp -d "$TMP_ALL/$1-u.XXXXXX")"
+    G="$(mktemp -d "$TMP_ALL/$1.XXXXXX")"
+    MT="$(mktemp -d "$TMP_ALL/$1-t.XXXXXX")"
+    mkdir -p "$U/.claude"
+    printf '%s\n' "$2" >"$U/.claude/kit.json"
+    printf 'base\n' >"$U/base.txt"
+    git_q init "$U"; git_q -C "$U" add -A
+    GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$U" commit -m init
+    git_q clone "$U" "$G"
+  }
+  hd_up() {
+    mkdir -p "$(dirname "$U/$1")"
+    printf '%s\n' "$2" >"$U/$1"
+    git_q -C "$U" add -A
+    GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$U" commit -m "up $1"
+  }
+  # Funcao da lib: imprime a saida dela e "|KIT_HEAD_START|KIT_HEAD_WHY".
+  hd_lib() {
+    PATH="${MG_PATH:-$PATH}" "$TBASH" -c '. "$1/lib.sh"; shift; KIT_HEAD_START=; KIT_HEAD_WHY=; "$@"; printf "|%s|%s" "$KIT_HEAD_START" "$KIT_HEAD_WHY"' _ "$SCRIPTS" "$@"
+  }
+  # hd_t: marca (HM) e instante (HT) do turno, como o prompt gravaria. hd_h [<rev>]: sha.
+  hd_t() { HM="$(hd_h)"; HT="$(date +%s)"; }
+  hd_h() { git -C "$G" rev-parse "${1:-HEAD}" | tr -d '\r'; }
+  # hd_is <nome> <esperado> [<HEAD>]: kit_head_sep_to com G, HM e HT.
+  hd_is() {
+    local r
+    r="$(hd_lib kit_head_sep_to "$G" "$HM" "$HT" "${3:-$(hd_h)}")"
+    if [ "$r" = "$2" ]; then ok "$1"; else ko "$1" "esperado=[$2] obtido=[$r]"; fi
+  }
+  hd_tc() { mkdir -p "$(dirname "$G/$1")"; printf '%s\n' "$2" >"$G/$1"; git_q -C "$G" add -A; git_q -C "$G" commit -m "${3:-turno}"; }
+  hd_old() { GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" "$@"; }
+
+  hd_new hdsil '{}'; hd_t; mg_fakegit 1 rev-list
+  r1="$(hd_lib kit_head_sep_to "$G" "" "$HT" "$HM")"; r2="$(hd_lib kit_head_sep_to "$G" "$HM" "" "$HM")"
+  hd_tc t.txt t; r3="$(hd_lib kit_head_sep_to "$G" "$HM" "$HT" "$HM")"; unset MG_PATH
+  [ "$r1" = "||" ] && ok "kit_head_sep_to: marca vazia fica em silêncio sem chamar o git" || ko "kit_head_sep_to: marca vazia fica em silêncio sem chamar o git" "$r1"
+  [ "$r2" = "||" ] && ok "kit_head_sep_to: instante vazio fica em silêncio sem chamar o git" || ko "kit_head_sep_to: instante vazio fica em silêncio sem chamar o git" "$r2"
+  [ "$r3" = "||" ] && ok "kit_head_sep_to: HEAD igual à marca fica em silêncio sem chamar o git" || ko "kit_head_sep_to: HEAD igual à marca fica em silêncio sem chamar o git" "$r3"
+
+  hd_new hdtras '{}'; hd_up a.txt a; git_q -C "$G" pull; hd_t; git_q -C "$G" reset --hard HEAD~1
+  hd_is "kit_head_sep_to: reset para trás (cadeia vazia) fica em silêncio" "||"
+
+  hd_new hdnovo '{}'; hd_t; hd_tc t.txt t; hd_tc u.txt u; rm -f "$G/.git/logs/HEAD"
+  hd_is "kit_head_sep_to: cadeia só com commits do turno pela data fica em silêncio sem ler o reflog" "||"
+
+  hd_new hdpull '{}'; hd_t; hd_up a.txt a; hd_up b.txt b; git_q -C "$G" pull
+  hd_is "kit_head_sep_to: pull em fast-forward sem commit do turno parte do HEAD" "|$(hd_h)|"
+  hd_top="$(hd_h)"; hd_tc t.txt t
+  hd_is "kit_head_sep_to: commit do turno depois do pull parte do topo do pull" "|$hd_top|"
+
+  hd_new hdfals '{}'; hd_t; hd_up a.txt a; git_q -C "$G" pull; hd_top="$(hd_h)"; hd_old hd_tc t.txt t
+  hd_is "kit_head_sep_to: commit do turno com data de 2020 depois do pull conta como do turno" "|$hd_top|"
+
+  hd_new hdcria '{}'; hd_t; hd_old hd_tc t.txt t; hd_old hd_tc u.txt u
+  hd_is "kit_head_sep_to: candidatos todos criados no turno ficam em silêncio" "||"
+
+  hd_new hdamend '{}'; hd_up a.txt a; git_q -C "$G" pull; hd_t; git_q -C "$G" commit --amend --no-edit
+  hd_is "kit_head_sep_to: commit --amend do topo sem nada de fora fica em silêncio" "||"
+
+  hd_new hdam2 '{}'; hd_t; hd_up a.txt a; hd_up b.txt b; git_q -C "$G" pull; hd_old git_q -C "$G" commit --amend --no-edit
+  hd_is "kit_head_sep_to: commit --amend com data de 2020 depois do pull conta como do turno" "|$(hd_h HEAD~1)|"
+
+  hd_new hdrev '{}'; hd_t; hd_up a.txt a; git_q -C "$G" pull; hd_top="$(hd_h)"; hd_old git_q -C "$G" revert --no-edit HEAD
+  hd_is "kit_head_sep_to: revert com data de 2020 depois do pull conta como do turno" "|$hd_top|"
+
+  hd_new hdmg '{}'; hd_up c.txt c1; git_q -C "$G" pull; mg_side lado l.txt l; mg_side conf c.txt CONF
+  hd_t; hd_up a.txt a; git_q -C "$G" pull; hd_top="$(hd_h)"
+  hd_old git_q -C "$G" merge --no-ff -m m lado
+  hd_is "kit_head_sep_to: merge --no-ff com data de 2020 depois do pull conta como do turno" "|$hd_top|"
+  hd_old hd_tc c.txt MAIN
+  git_q -C "$G" merge conf; printf 'RES\n' >"$G/c.txt"; git_q -C "$G" add c.txt; hd_old git_q -C "$G" commit --no-edit
+  hd_is "kit_head_sep_to: merge com conflito resolvido e data de 2020 conta como do turno" "|$hd_top|"
+
+  hd_new hdreb '{}'; hd_t; hd_up a.txt a; git_q -C "$G" pull --rebase
+  hd_is "kit_head_sep_to: pull --rebase em fast-forward não é reconhecido" "||entrada do reflog não reconhecida (rebase)"
+
+  hd_new hdpick '{}'; hd_t; hd_up a.txt a; git_q -C "$G" pull; hd_top="$(hd_h)"
+  printf '%s %s kit-test <kit@test> %s +0000\tpull --rebase (pick): x: Fast-forward\n' "$hd_top" "$hd_top" "$(date +%s)" >>"$G/.git/logs/HEAD"
+  hd_is "kit_head_sep_to: pull --rebase (pick) com assunto terminado em Fast-forward não é reconhecido" "||entrada do reflog não reconhecida (rebase)"
+
+  hd_new hdrfix '{}'; mg_side rebase-fix r.txt r; hd_t; git_q -C "$G" merge rebase-fix
+  hd_is "kit_head_sep_to: merge em fast-forward de branch rebase-fix é movimento" "|$(hd_h)|"
+
+  hd_new hdprt '{}'; hd_t; hd_tc t.txt t; hd_up a.txt a; git_q -C "$G" -c pull.rebase=true pull
+  hd_is "kit_head_sep_to: pull com pull.rebase=true que reescreve não é reconhecido" "||entrada do reflog não reconhecida (pull)"
+
+  hd_new hdstash '{}'; hd_t; hd_up a.txt a; git_q -C "$G" pull; printf 'mudou\n' >"$G/base.txt"
+  git_q -C "$G" stash; git_q -C "$G" stash pop
+  hd_is "kit_head_sep_to: stash e stash pop depois do pull separam" "|$(hd_h)|"
+
+  hd_new hddiv '{}'; hd_up a.txt a; git_q -C "$G" pull; mg_side div d.txt d main~1; hd_t; git_q -C "$G" checkout div
+  hd_is "kit_head_sep_to: branch divergente da marca parte do HEAD" "|$(hd_h)|"
+  git_q -C "$G" checkout main; git_q -C "$G" checkout --orphan solta; git_q -C "$G" rm -rf .; printf 's\n' >"$G/s.txt"
+  git_q -C "$G" add -A; hd_old git_q -C "$G" commit -m solta; git_q -C "$G" checkout -f main; hd_t; git_q -C "$G" checkout solta
+  hd_is "kit_head_sep_to: branch sem história em comum com a marca parte do HEAD" "|$(hd_h)|"
+
+  hd_new hdsemrl '{}'; hd_t; hd_up a.txt a; git_q -C "$G" pull; rm -f "$G/.git/logs/HEAD"
+  hd_is "kit_head_sep_to: reflog do HEAD apagado não separa" "||reflog do HEAD vazio ou desligado"
+
+  hd_new hdcp '{}'; mg_side lado l.txt l; hd_t; hd_up a.txt a; git_q -C "$G" pull; git_q -C "$G" cherry-pick lado
+  hd_is "kit_head_sep_to: cherry-pick no turno não é reconhecido" "||entrada do reflog não reconhecida (cherry-pick)"
+
+  hd_new hdrbl '{}'; hd_t; hd_tc t.txt t; hd_up a.txt a; git_q -C "$G" pull --rebase
+  hd_is "kit_head_sep_to: pull --rebase com commit local não é reconhecido" "||entrada do reflog não reconhecida (rebase)"
+
+  hd_new hdteto '{}'; hd_t; hd_up a.txt a; git_q -C "$G" pull; hd_top="$(hd_h)"; hd_now="$(date +%s)"
+  hd_i=0; while [ "$hd_i" -lt 199 ]; do printf '%s %s kit-test <kit@test> %s +0000\treset: moving to HEAD\n' "$hd_top" "$hd_top" "$hd_now"; hd_i=$((hd_i + 1)); done >>"$G/.git/logs/HEAD"
+  hd_is "kit_head_sep_to: 200 entradas do turno com a de parada logo abaixo separam" "|$hd_top|"
+  printf '%s %s kit-test <kit@test> %s +0000\treset: moving to HEAD\n' "$hd_top" "$hd_top" "$hd_now" >>"$G/.git/logs/HEAD"
+  hd_is "kit_head_sep_to: 201 entradas do turno não separam" "||mais de 200 entradas no reflog desde o início do turno"
+
+  hd_new hdmeio '{}'; hd_t; hd_up a.txt a; git_q -C "$G" pull; hd_tc t.txt t
+  hd_y="$(hd_old git -c user.name=kit-test -c user.email=kit@test -C "$G" commit-tree -p HEAD -m fora "HEAD^{tree}" | tr -d '\r')"
+  git_q -C "$G" merge --ff-only "$hd_y"
+  hd_is "kit_head_sep_to: commit do turno abaixo de commit de fora não separa" "||commit do turno no meio dos commits de fora"
+
+  hd_new hdfake '{}'; hd_t; hd_up a.txt a; git_q -C "$G" pull
+  mg_fakegit 1 rev-list; hd_is "kit_head_sep_to: erro do git em rev-list não separa" "||erro do git ao ler o histórico"
+  mg_fakegit 1 log; hd_is "kit_head_sep_to: erro do git em log não separa" "||erro do git ao ler o histórico"
+  unset MG_PATH
+
+  hd_new hdseg '{}'; mg_side side s.txt s
+  HM="$(hd_h)"; HT="$(git -C "$G" log -g -1 --date=unix --format=%gd HEAD | tr -d '\r' | tr -dc '0-9')"
+  git_q -C "$G" merge side
+  hd_is "kit_head_sep_to: entrada anterior ao turno no mesmo segundo do instante fica fora do turno" "|$(hd_h)|"
+
+  hd_new hdffs '{}'; hd_t; hd_up a.txt a; git_q -C "$G" pull; hd_top="$(hd_h)"; hd_old hd_tc t.txt t 'x: Fast-forward'
+  hd_is "kit_head_sep_to: commit do turno com assunto terminado em Fast-forward conta como criação" "|$hd_top|"
+
+  # Gate com commits que vieram de fora: coupled_changes e diff_deny so sobre os commits do turno.
+  hd_new hgpull "$MG_K"; mg_prompt; hd_up db/x.sql x; git_q -C "$G" pull; mg_gate
+  mg_check "verify-gate head: pull em fast-forward sem commit do turno libera" 0 '!db/x.sql'
+  hd_tc db/turno.sql t; mg_gate
+  mg_check "verify-gate head: commit do turno depois do pull é cobrado sem o arquivo do pull" 2 'disparado por: db/turno.sql' '!db/x.sql'
+
+  hd_new hgdd "$MG_DD"; hd_up c.txt c1; git_q -C "$G" pull; mg_prompt
+  hd_up c.txt $'proibido pull\nc1'; git_q -C "$G" pull; hd_tc c.txt $'proibido pull\nc1\nok turno'; mg_gate
+  mg_check "verify-gate head: diff_deny não cobra a linha do pull no arquivo do commit do turno" 0 '!proibido'
+  hd_tc c.txt $'proibido pull\nc1\nok turno\nproibido turno'; mg_gate
+  mg_check "verify-gate head: diff_deny cobra a linha do commit do turno com o número atual" 2 'c.txt:4: proibido turno' '!c.txt:1:'
+
+  hd_new hgddm "$MG_DD"; mg_side lado so.txt 'proibido lado'; mg_prompt
+  hd_up up.txt 'proibido pull'; git_q -C "$G" pull; git_q -C "$G" merge --no-ff -m m lado; mg_gate
+  mg_check "verify-gate head: pull e merge separável sem commit do turno, diff_deny libera" 0 '!proibido'
+  hd_tc t.txt 'proibido turno'; mg_gate
+  mg_check "verify-gate head: pull, merge separável e commit do turno, diff_deny cobra só o turno" 2 't.txt:1: proibido turno' '!so.txt:1:' '!up.txt:1:'
+
+  hd_new hgam "$MG_K"; mg_prompt; hd_up db/a.sql a; git_q -C "$G" pull; git_q -C "$G" commit --amend --no-edit; mg_gate
+  mg_check "verify-gate head: commit do pull refeito com --amend é cobrado" 2 'db/a.sql' '![head]'
+
+  hd_new hgbr "$MG_K"; mg_prompt; git_q -C "$G" checkout -b novo; hd_tc db/novo.sql n
+  git_q -C "$G" checkout main; git_q -C "$G" merge novo; mg_gate
+  mg_check "verify-gate head: commit do turno em branch nova trazido por fast-forward é cobrado" 2 'db/novo.sql'
+
+  hd_new hgout "$MG_K"; git_q -C "$U" checkout -b outra; hd_up db/outra.sql o; git_q -C "$U" checkout main
+  git_q -C "$G" fetch; mg_prompt; git_q -C "$G" checkout outra; hd_tc db/turno.sql t; mg_gate
+  mg_check "verify-gate head: commit do turno em branch de outra pessoa cobra só o turno" 2 'disparado por: db/turno.sql' '!db/outra.sql'
+
+  hd_new hgvolta "$MG_K"; mg_side outra db/o.sql o; mg_prompt; hd_tc db/turno.sql t
+  git_q -C "$G" checkout outra; git_q -C "$G" checkout main; mg_gate
+  mg_check "verify-gate head: commit do turno, switch e volta continua cobrado" 2 'db/turno.sql' '!db/o.sql'
+
+  hd_new hgvz "$MG_K"; mg_side outra db/o.sql o; mg_prompt; git_q -C "$G" checkout outra; git_q -C "$G" checkout main; mg_gate
+  mg_check "verify-gate head: switch e volta sem commit libera" 0 '!db/o.sql'
+
+  hd_new hgpm "$MG_K"; mg_side lado db/so.sql s; mg_prompt; hd_up db/up.sql u; git_q -C "$G" pull
+  git_q -C "$G" merge --no-ff -m m lado; mg_gate
+  mg_check "verify-gate head: pull e depois merge --no-ff separável libera" 0 '!db/up.sql' '!db/so.sql'
+
+  hd_new hgm "$MG_K"; mg_side lado db/so.sql s; mg_prompt; git_q -C "$G" merge --no-ff -m m lado; mg_gate
+  mg_check "verify-gate head: merge --no-ff separável sem pull dá o resultado de antes" 0 '!db/so.sql' '![head]'
+
+  hd_new hgpa "$MG_K"; mg_side lado db/so.sql s; mg_prompt; hd_up db/up.sql u; git_q -C "$G" pull; mg_merge lado; mg_gate
+  mg_check "verify-gate head: pull e merge aberto separável no mesmo turno libera" 0 '!db/up.sql' '!db/so.sql'
+
+  hd_new hgfeat "$MG_K"; mg_side feat db/antigo.sql a; mg_prompt; git_q -C "$G" checkout feat; hd_tc db/novo.sql n
+  git_q -C "$G" checkout main; git_q -C "$G" merge --no-ff -m m feat; mg_gate
+  mg_check "verify-gate head: merge de feature antiga com commit do turno cobra tudo" 2 'db/antigo.sql' 'db/novo.sql' '[merge]'
+
+  hd_new hgdiv "$MG_K"; hd_up db/a.sql a; git_q -C "$G" pull; mg_side div db/div.sql d main~1; mg_prompt
+  git_q -C "$G" checkout div; mg_gate
+  mg_check "verify-gate head: switch para branch divergente com commits de fora libera" 0 '!db/'
+  git_q -C "$G" checkout main; git_q -C "$G" checkout --orphan solta; git_q -C "$G" rm -rf .; git_q -C "$G" checkout main -- .claude/kit.json
+  mkdir -p "$G/db"; printf 's\n' >"$G/db/solta.sql"; git_q -C "$G" add -A; hd_old git_q -C "$G" commit -m solta
+  git_q -C "$G" checkout -f main; mg_prompt; git_q -C "$G" checkout solta; mg_gate
+  mg_check "verify-gate head: switch para branch sem história em comum com commits de fora libera" 0 '!db/'
+
+  hd_new hgst "$MG_K"; mg_prompt; hd_up db/x.sql x; git_q -C "$G" pull; printf 'mudou\n' >"$G/base.txt"
+  git_q -C "$G" stash; git_q -C "$G" stash pop; mg_gate
+  mg_check "verify-gate head: stash e stash pop depois do pull liberam" 0 '!db/x.sql'
+
+  hd_new hgrs "$MG_K"; mg_prompt; hd_up db/x.sql x; git_q -C "$G" pull; hd_tc db/t.sql t; git_q -C "$G" reset --hard HEAD~1; mg_gate
+  mg_check "verify-gate head: commit do turno descartado por reset para commit de fora libera" 0 '!db/'
+
+  hd_new hgfal "$MG_K"; mg_prompt; hd_up db/x.sql x; git_q -C "$G" pull; hd_old hd_tc db/t.sql t; mg_gate
+  mg_check "verify-gate head: commit do turno com data de 2020 depois do pull é cobrado" 2 'disparado por: db/t.sql' '!db/x.sql'
+
+  hd_new hgpos "$MG_K"; mg_prompt; mkdir -p "$U/db"; printf 'p\n' >"$U/db/p.sql"; git_q -C "$U" add -A; git_q -C "$U" commit -m p
+  git_q -C "$G" pull; mg_gate
+  mg_check "verify-gate head: commit de fora com data depois do início do turno é cobrado" 2 'db/p.sql'
+
+  hd_new hgcmd '{"commands":{"t":"false"},"verify_on_stop":["t"],"source_globs":["src/**"],"key_parity":[{"files":["i18n/pt.json","i18n/en.json"],"message":"Chaves iguais."}]}'
+  hd_up i18n/pt.json '{"a":1}'; hd_up i18n/en.json '{"a":1}'; git_q -C "$G" pull; mg_prompt
+  hd_up src/a.ts x; hd_up i18n/pt.json '{"a":1,"b":2}'; git_q -C "$G" pull; mg_gate
+  mg_check "verify-gate head: verify_on_stop e key_parity continuam com o que veio do pull" 2 'b falta em' 'false'
+
+  hd_new hgsem "$MG_K"; mg_prompt; hd_up db/x.sql x; git_q -C "$G" pull; mkdir -p "$G/db"; printf 'w\n' >"$G/db/w.sql"; mg_gate outra
+  mg_check "verify-gate head: sem a marca desta sessão vale o resultado de antes" 2 'db/w.sql' '!db/x.sql'
+
+  # Linha [head]: so quando bloqueia sem conseguir separar.
+  hd_new hgsemrl "$MG_K"; mg_prompt; hd_up db/x.sql x; git_q -C "$G" pull; rm -f "$G/.git/logs/HEAD"; mg_gate
+  mg_check "verify-gate head: reflog apagado cobra tudo com a linha [head]" 2 'db/x.sql' \
+    "[head] não foi possível separar os commits que vieram de fora em ${G##*/}: reflog do HEAD vazio ou desligado"
+  if [ "$(grep -c '^kit verify-gate:' <<<"$mg_e")" = 1 ]; then ok "verify-gate head: linha [head] não repete o cabeçalho kit verify-gate"
+  else ko "verify-gate head: linha [head] não repete o cabeçalho kit verify-gate" "$mg_e"; fi
+
+  hd_new hgrbl "$MG_K"; mg_prompt; hd_tc db/t.sql t; hd_up db/x.sql x; git_q -C "$G" pull --rebase; mg_gate
+  mg_check "verify-gate head: pull --rebase com commit local cobra tudo com [head]" 2 'db/x.sql' '[head]' 'entrada do reflog não reconhecida (rebase)'
+
+  hd_new hgcp "$MG_K"; mg_side lado db/l.sql l; mg_prompt; hd_up db/x.sql x; git_q -C "$G" pull; git_q -C "$G" cherry-pick lado; mg_gate
+  mg_check "verify-gate head: cherry-pick no turno cobra tudo com [head]" 2 'db/x.sql' '[head]' 'entrada do reflog não reconhecida (cherry-pick)'
+
+  hd_new hgmeio "$MG_K"; mg_prompt; hd_up db/x.sql x; git_q -C "$G" pull; hd_tc db/t.sql t
+  hd_y="$(hd_old git -c user.name=kit-test -c user.email=kit@test -C "$G" commit-tree -p HEAD -m fora "HEAD^{tree}" | tr -d '\r')"
+  git_q -C "$G" merge --ff-only "$hd_y"; mg_gate
+  mg_check "verify-gate head: commit do turno no meio dos de fora cobra tudo com [head]" 2 'db/x.sql' '[head]' 'commit do turno no meio dos commits de fora'
+
+  hd_new hgfake "$MG_K"; mg_prompt; hd_up db/x.sql x; git_q -C "$G" pull; mg_fakegit 1 rev-list; mg_gate; unset MG_PATH
+  mg_check "verify-gate head: erro do git cobra tudo com [head]" 2 'db/x.sql' '[head]' 'erro do git ao ler o histórico'
+
+  hd_new hgteto "$MG_K"; mg_prompt; hd_up db/x.sql x; git_q -C "$G" pull; hd_top="$(hd_h)"; hd_now="$(date +%s)"
+  hd_i=0; while [ "$hd_i" -lt 200 ]; do printf '%s %s kit-test <kit@test> %s +0000\treset: moving to HEAD\n' "$hd_top" "$hd_top" "$hd_now"; hd_i=$((hd_i + 1)); done >>"$G/.git/logs/HEAD"
+  mg_gate
+  mg_check "verify-gate head: mais de 200 entradas no reflog cobra tudo com [head]" 2 'db/x.sql' '[head]' 'mais de 200 entradas no reflog desde o início do turno'
+
+  hd_new hgnada '{"coupled_changes":[{"when":["nada/**"],"require":["migrations/**"]}]}'
+  mg_prompt; hd_up db/x.sql x; git_q -C "$G" pull; rm -f "$G/.git/logs/HEAD"; mg_gate
+  mg_check "verify-gate head: sem separar e sem regra violada libera sem [head]" 0 '![head]'
+
+  hd_new hgsep "$MG_K"; mg_prompt; hd_up db/x.sql x; git_q -C "$G" pull; hd_tc db/t.sql t; mg_gate
+  mg_check "verify-gate head: separa e bloqueia pelo commit do turno sem [head]" 2 'db/t.sql' '![head]'
+
+  hd_new hgativo "$MG_K"; mg_prompt; hd_up db/x.sql x; git_q -C "$G" pull; rm -f "$G/.git/logs/HEAD"; mg_gate mg true
+  mg_check "verify-gate head: com stop_hook_active a linha [head] vai no systemMessage" 0 'systemMessage' '[head] não foi possível separar' 'reflog do HEAD vazio ou desligado'
+
+  # hd_multi <nome>: pasta-mae P (G) com api e web clonados de upstreams proprios (Uapi, Uweb).
+  hd_multi() {
+    P="$(mktemp -d "$TMP_ALL/$1.XXXXXX")"; MT="$(mktemp -d "$TMP_ALL/$1-t.XXXXXX")"
+    mkdir -p "$P/.claude"
+    printf '%s\n' '{"coupled_changes":[{"when":["*/db/**"],"require":["migrations/**"],"message":"Schema exige migração."}]}' >"$P/.claude/kit.json"
+    for r in api web; do
+      U="$P-u$r"; mkdir -p "$U"; printf 'x\n' >"$U/x.txt"; git_q init "$U"; git_q -C "$U" add -A
+      GIT_AUTHOR_DATE="$MG_OLD" GIT_COMMITTER_DATE="$MG_OLD" git_q -C "$U" commit -m init
+      git_q clone "$U" "$P/$r"
+    done
+    G="$P"; mg_prompt
+    for r in api web; do U="$P-u$r"; hd_up db/x.sql x; git_q -C "$P/$r" pull; done
+  }
+  hd_multi hgdois; rm -f "$P/api/.git/logs/HEAD" "$P/web/.git/logs/HEAD"; mg_gate
+  mg_check "verify-gate head: uma linha [head] por repositório" 2 \
+    '[head] não foi possível separar os commits que vieram de fora em api: reflog' '[head] não foi possível separar os commits que vieram de fora em web: reflog'
+  hd_multi hgum; rm -f "$P/web/.git/logs/HEAD"; mg_gate
+  mg_check "verify-gate head: repositório que separa não é cobrado e só o outro tem [head]" 2 'web/db/x.sql' '!api/db/x.sql' 'em web: reflog' '!em api:'
+
+  hd_new hglongo '{"commands":{"t":"bash longo.sh"},"verify_on_stop":["t"],"source_globs":["src/**"]}'
+  hd_up longo.sh 'awk '"'"'BEGIN { for (i = 0; i < 80; i++) { s = ""; for (j = 0; j < 300; j++) s = s "x"; print s }; exit 1 }'"'"
+  git_q -C "$G" pull; mg_prompt; hd_up src/a.ts a; git_q -C "$G" pull; rm -f "$G/.git/logs/HEAD"; mg_gate
+  if [ "$mg_c" = 2 ] && [ "${#mg_e}" -le 10000 ] && grep -qF '[head] não foi possível separar' <<<"$mg_e" && grep -qF 'cortado' <<<"$mg_e"; then
+    ok "verify-gate head: falha longa e linha [head] cabem no limite da mensagem"
+  else ko "verify-gate head: falha longa e linha [head] cabem no limite da mensagem" "exit=$mg_c tamanho=${#mg_e}"; fi
+
   # ts-lsp: sem o comando de medicao de memoria, o guard avisa uma vez no stderr e segue repassando.
   if command -v node >/dev/null 2>&1; then
     GD="$(mktemp -d "$TMP_ALL/tsmed.XXXXXX")"
@@ -2655,10 +2930,14 @@ if [ -z "$FILTER" ]; then
   else ko "init: modo do zero entrevista, cria o esqueleto sem commit e volta aos passos" "$zero_bad"; fi
   # Gate com merge documentado e versao do plugin com secao no CHANGELOG.
   mg_doc_bad=""
-  for want in '[merge] não foi possível separar' 'resultado automático' 'mais de 20 merges desde o início do turno' 'Não cobre: fast-forward'; do
+  for want in '[merge] não foi possível separar' 'resultado automático' 'mais de 20 merges desde o início do turno' \
+    '[head] não foi possível separar os commits que vieram de fora' 'reflog do HEAD vazio ou desligado' \
+    'entrada do reflog não reconhecida (' 'mais de 200 entradas no reflog desde o início do turno' \
+    'commit do turno no meio dos commits de fora' 'erro do git ao ler o histórico' 'Não cobre: rebase e cherry-pick no turno'; do
     grep -qF -- "$want" "$REPO/docs/reference.md" || mg_doc_bad+="reference:'$want' "
   done
   grep -qF '**Merge não é mudança do turno' "$REPO/docs/design.md" && grep -qF 'merge-tree' "$REPO/docs/design.md" || mg_doc_bad+="design "
+  grep -qF '**Commit que veio de fora não é mudança do turno' "$REPO/docs/design.md" || mg_doc_bad+="design-head "
   mg_ver="$(jq -r '.version' "$REPO/plugins/kit/.claude-plugin/plugin.json" | tr -d '\r')"
   tr -d '\r' <"$REPO/CHANGELOG.md" | grep -qxF "## $mg_ver" || mg_doc_bad+="CHANGELOG sem $mg_ver "
   if [ -z "$mg_doc_bad" ]; then ok "docs: gate com merge documentado e versão do plugin no CHANGELOG"

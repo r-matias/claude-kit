@@ -1071,6 +1071,95 @@ kit_merge_sep_to() {
   kit_merge_auto_to "$1" "$3" "$4"
 }
 
+# Ponto de partida dos commits do turno quando o HEAD andou com commits de fora (pull ou merge em
+# fast-forward, troca de branch, reset). Olha a cadeia do primeiro pai de <HEAD> ate a <marca>: commit
+# de fora tem data anterior ao <instante> e nao foi criado por entrada do reflog do HEAD neste turno.
+# Tres desfechos: silencio (KIT_HEAD_START e KIT_HEAD_WHY vazios, nada a separar), separa (o primeiro
+# commit de fora do HEAD para tras em KIT_HEAD_START) ou nao separa (motivo em KIT_HEAD_WHY).
+# As entradas do turno vao da mais nova ate a primeira que aponta para a <marca> com horario ate o
+# <instante>: o horario da entrada e a data do committer, entao nao serve sozinho.
+# Uso: kit_head_sep_to <repo> <marca> <instante> <HEAD>
+kit_head_sep_to() {
+  local chain rl rc out
+  KIT_HEAD_START=""
+  KIT_HEAD_WHY=""
+  [ -n "$2" ] && [ -n "$3" ] && [ -n "$4" ] && [ "$4" != "$2" ] || return 0
+  if ! chain="$(git -C "$1" rev-list --first-parent --timestamp "$4" "^$2" 2>/dev/null)"; then
+    KIT_HEAD_WHY="erro do git ao ler o histórico"
+    return 0
+  fi
+  chain="$(printf '%s\n' "$chain" | tr -d '\r')"
+  # Sem commit com data anterior ao inicio do turno nao ha o que separar: o reflog nem e lido.
+  printf '%s\n' "$chain" | awk -v t="$3" 'NF == 2 && $1 + 0 < t + 0 { f = 1 } END { exit f ? 0 : 1 }' || return 0
+  # Sem reflog proprio do HEAD o git log -g le o da branch, que nao tem as trocas de branch.
+  git -C "$1" reflog exists HEAD 2>/dev/null
+  rc=$?
+  if [ "$rc" -eq 1 ]; then
+    KIT_HEAD_WHY="reflog do HEAD vazio ou desligado"
+    return 0
+  fi
+  if [ "$rc" -ne 0 ] || ! rl="$(git -c log.showSignature=false -C "$1" log -g --date=unix --format='%H %gd %gs' -n 201 HEAD 2>/dev/null)"; then
+    KIT_HEAD_WHY="erro do git ao ler o histórico"
+    return 0
+  fi
+  if [ -z "$rl" ]; then
+    KIT_HEAD_WHY="reflog do HEAD vazio ou desligado"
+    return 0
+  fi
+  # Saida do awk: "S <sha>" separa; "W1" teto; "W2 <acao>" entrada nao reconhecida; "W3" commit no meio.
+  out="$({ printf '%s\n' "$rl"; printf '\001\n'; printf '%s\n' "$chain"; } | tr -d '\r' | awk -v m="$2" -v t="$3" '
+    function kind(s,   i, p, w, k, a) {
+      i = index(s, ":")
+      p = i ? substr(s, 1, i - 1) : s
+      k = split(p, w, " ")
+      for (a = 1; a <= k; a++)
+        if (w[a] == "rebase" || w[a] == "--rebase" || w[a] == "-r" || w[a] ~ /^--rebase=/) return "rebase"
+      if (s ~ /^(commit|commit \(amend\)|commit \(initial\)|commit \(merge\)|revert): /) return "c"
+      if (s ~ /^checkout: moving from / || s ~ /^reset: moving to /) return "m"
+      if (s ~ /^(pull|merge)[ :]/) {
+        i = index(s, ": Merge made by ")
+        if (i && !index(substr(s, 1, i), "(")) return "c"
+        if (s ~ /: Fast-forward$/ && !index(substr(s, 1, length(s) - 14), "(")) return "m"
+      }
+      split(s, w, "[ :]")
+      a = tolower(w[1])
+      gsub(/[^a-z-]/, "", a)
+      return a
+    }
+    !sep && $0 == "\001" { sep = 1; next }
+    !sep {
+      if (stop || NF < 2) next
+      e = $2
+      gsub(/[^0-9]/, "", e)
+      if ($1 == m && e != "" && e + 0 <= t + 0) { stop = 1; next }
+      n++
+      s = $0
+      sub(/^[^ ]+ [^ ]+ /, "", s)
+      k = kind(s)
+      if (k == "c") made[$1] = 1
+      else if (k != "m" && bad == "") bad = (k == "" ? "?" : k)
+      next
+    }
+    NF == 2 && st < 2 {
+      own = ($1 + 0 >= t + 0) || ($2 in made)
+      if (st == 0 && !own) { start = $2; st = 1 }
+      else if (st == 1 && own) st = 2
+    }
+    END {
+      if (!stop && n > 200) print "W1"
+      else if (bad != "") print "W2 " bad
+      else if (st == 2) print "W3"
+      else if (start != "") print "S " start
+    }')"
+  case "$out" in
+    "S "*) KIT_HEAD_START="${out#S }" ;;
+    W1) KIT_HEAD_WHY="mais de 200 entradas no reflog desde o início do turno" ;;
+    "W2 "*) KIT_HEAD_WHY="entrada do reflog não reconhecida (${out#W2 })" ;;
+    W3) KIT_HEAD_WHY="commit do turno no meio dos commits de fora" ;;
+  esac
+  return 0
+}
+
 # Linhas adicionadas desde <base> (working tree contra o commit; nao rastreado conta inteiro, binario
 # fica de fora) como "caminho<TAB>linha<TAB>texto", caminho relativo ao repositorio. Os caminhos
 # vem de dois arquivos, um por linha: rastreados e nao rastreados. Sem base, todos contam inteiros.
