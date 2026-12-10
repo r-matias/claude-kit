@@ -216,6 +216,7 @@ awk -F'\t' 'NR == FNR { if ($3 == 1) R[$1] = $2; next }
   { d = $0; sub(/\/[^\/]*$/, "", d); if (d in R) print R[d] "\t" $0 }' "$TMPD/dirroots" "$TMPD/all" >"$TMPD/group"
 
 FAILS=()
+NMISS=0
 : >"$TMPD/skip-released"
 
 # Nome do repositorio que contem um caminho, relativo a pasta da sessao.
@@ -266,10 +267,20 @@ quote_files() {
   printf '%s' "${out% }"
 }
 
+# Programa do comando <1> que o proprio bash do gate nao achou no PATH, pela saida em <2>. Vazio quando
+# a falta e de outra coisa: programa chamado por dentro de um script do projeto ou caminho de arquivo.
+missing_prog() {
+  local p
+  p="$(tr -d '\r' <"$2" | sed -nE 's/^(.*[\/])?bash(\.exe)?: ([^:]* [0-9]+: )?([^:\/ ]+): [^:]+$/\4/p' | tail -n 1)"
+  [ -n "$p" ] || return 0
+  case "$1" in *"$p"*) ;; *) return 0 ;; esac
+  command -v -- "$p" >/dev/null 2>&1 || printf '%s' "$p"
+}
+
 # Roda todos os comandos de verify_on_stop que tem arquivo alterado e registra cada falha. Comando na
 # forma objeto { "run", "files" } usa os proprios globs; na forma string, os de source_globs.
 run_verify() {
-  local state="" stamp="" files m key cmd gitdir n=0 i nfail=0 keep=60
+  local state="" stamp="" files m key cmd gitdir n=0 i nfail=0 keep=60 rc prog
   local -a globs=() cglobs=()
   read_lines globs < <(kit_list source_globs)
   : >"$TMPD/vrun"
@@ -310,6 +321,7 @@ run_verify() {
   fi
 
   : >"$TMPD/vfail"
+  : >"$TMPD/vmiss"
   while IFS=$'\t' read -r i key; do
     cmd="$(cat "$TMPD/vc-$i")"
     files="$(quote_files "$TMPD/vm-$i")"
@@ -317,12 +329,29 @@ run_verify() {
     case "$cmd" in *'{files}'*) [ -n "$files" ] || continue ;; esac
     cmd="$(kit_subst_files "$cmd" "$files")"
     # stdin fechado: o comando nao pode consumir a lista do laco.
-    if ! kit_run "$cmd" "$TMPD/vo-$i" </dev/null; then
+    kit_run "$cmd" "$TMPD/vo-$i" </dev/null
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+      prog=""
+      [ "$rc" -ne 127 ] || prog="$(missing_prog "$cmd" "$TMPD/vo-$i")"
+      if [ -n "$prog" ]; then
+        printf '%s\t%s\n' "$prog" "$key" >>"$TMPD/vmiss"
+        continue
+      fi
       nfail=$((nfail + 1))
       printf '%s' "$cmd" >"$TMPD/vc-$i"
       printf '%s\t%s\n' "$i" "$key" >>"$TMPD/vfail"
     fi
   done <"$TMPD/vrun"
+
+  # Um aviso por programa ausente: a verificacao nao rodou, e mexer no codigo nao resolve.
+  while IFS= read -r prog; do
+    [ -n "$prog" ] || continue
+    add_fail "verificação não feita em ${KIT_ROOT}: '$prog' não encontrado no PATH desta sessão
+comandos que não rodaram: $(P="$prog" awk -F'\t' '$1 == ENVIRON["P"] { printf "%s%s", s, $2; s = ", " }' "$TMPD/vmiss")
+Se foi instalado agora, feche o Claude Code e abra de novo num terminal novo: a sessão guarda o PATH de quando abriu. Senão, falta instalar."
+    NMISS=$((NMISS + 1))
+  done < <(cut -f1 "$TMPD/vmiss" | sort -u)
 
   if [ "$nfail" -gt 0 ]; then
     # Mais de uma falha: corte menor para a mensagem caber no teto de saida do hook.
@@ -334,6 +363,7 @@ $(tail -n "$keep" "$TMPD/vo-$i")"
     done <"$TMPD/vfail"
     return 0
   fi
+  [ ! -s "$TMPD/vmiss" ] || return 0
 
   [ -n "$stamp" ] && [ -n "$state" ] && printf '%s' "$state" >"$stamp"
   return 0
@@ -657,7 +687,11 @@ $report" '{systemMessage: $m}'
     echo "kit verify-gate: ${#FAILS[@]} problema(s) neste turno."
     printf '%s\n' "$report"
     echo
-    echo "Corrija a causa e tente terminar de novo."
+    if [ "$NMISS" -eq "${#FAILS[@]}" ]; then
+      echo "Nada no código resolve isso: não contorne trocando o comando ou o kit.json; diga ao usuário o que falta e termine."
+    else
+      echo "Corrija a causa e tente terminar de novo."
+    fi
   } >&2
   exit 2
 fi

@@ -2916,6 +2916,10 @@ if [ -z "$FILTER" ]; then
     grep -qF 'setup.sh" plans' "$INIT_MD" && grep -qF 'merge-json.sh" --apply' "$INIT_MD"; then
     ok "init: relatório curto termina no /kit:spec, sem tarefa para o usuário"
   else ko "init: relatório curto termina no /kit:spec, sem tarefa para o usuário" "$init_bad"; fi
+  # Programa instalado na sessao fica fora do PATH dos hooks: o init confere e manda reabrir.
+  if grep -qF 'fora do PATH desta sessão' "$INIT_MD" && grep -qF 'Pronto. Antes de seguir, feche o Claude Code e abra de novo num terminal novo' "$INIT_MD"; then
+    ok "init: programa fora do PATH da sessão manda reabrir antes do próximo passo"
+  else ko "init: programa fora do PATH da sessão manda reabrir antes do próximo passo" "texto ausente"; fi
   # Modo do zero: o init aponta para o new.md, que entrevista, cria o esqueleto e volta aos passos.
   NEW_MD="$REPO/plugins/kit/skills/init/new.md"
   zero_bad=""

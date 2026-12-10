@@ -4,6 +4,13 @@ O que mudou em cada versão, do ponto de vista de quem usa o kit. Depois de atua
 
 Versões anteriores à 0.9.3 estão nas tags do repositório.
 
+## 0.10.15
+
+### Corrigido
+
+- **Programa que a sessão não enxerga não parece mais erro no código.** Quando o comando de verificação não roda porque o programa não está no PATH, o gate mostra um aviso só por programa (`verificação não feita ... '<programa>' não encontrado no PATH desta sessão`), com os comandos que não rodaram e o que fazer: reabrir o Claude Code num terminal novo, se acabou de instalar, ou instalar. Antes saía uma falha por comando e a ordem de corrigir a causa. O turno continua barrado uma vez, e a verificação não feita nunca conta como aprovada.
+- **`/kit:init` manda reabrir o Claude Code quando precisa.** Se ele instalou algo que a sessão atual não enxerga, a última linha do relatório pede para reabrir num terminal novo antes do próximo passo.
+
 ## 0.10.14
 
 ### Corrigido
