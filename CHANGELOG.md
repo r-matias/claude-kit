@@ -4,6 +4,13 @@ O que mudou em cada versão, do ponto de vista de quem usa o kit. Depois de atua
 
 Versões anteriores à 0.9.3 estão nas tags do repositório.
 
+## 0.10.16
+
+### Corrigido
+
+- **Criar migração com `DROP TABLE` ou `TRUNCATE` não é mais barrado.** O guarda tratava o texto gravado num arquivo (`cat > 0019.sql <<EOF`) como SQL em execução, e o Claude pedia que você criasse o arquivo à mão. No Bash, comando que só grava ou mostra texto agora passa. Mandar o SQL para o banco (`psql -c`, heredoc no `psql`, pipe, gravar e executar no mesmo comando) continua negado.
+- **A mensagem do bloqueio diz como gravar o arquivo.** Quando o comando ainda é negado, ela indica o `Write` e o `Edit`, que não executam SQL. Vale também na ferramenta PowerShell.
+
 ## 0.10.15
 
 ### Corrigido

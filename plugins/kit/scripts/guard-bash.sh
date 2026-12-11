@@ -255,6 +255,82 @@ SQL_DROP=0
 SQL_TRUNC=0
 has "$DROP_RE" && SQL_DROP=1
 has "$TRUNC_RE" && SQL_TRUNC=1
+# 0 se o comando so grava ou mostra texto: todo comando fora de aspas e de corpo de heredoc esta na
+# lista. Substituicao de comando, $'...', aspas ou heredoc sem fim e o que nao se reconhece dao 1.
+text_only_cmd() {
+  printf '%s\n' "$CMD" | awk '
+    BEGIN {
+      n = split("cat tee echo printf mkdir ls cd pwd wc head tail test [ true : grep git", a, " ")
+      for (i = 1; i <= n; i++) ok[a[i]] = 1
+      h = 1; hn = 0; pn = 0; q = ""; o = ""; bad = 0
+    }
+    bad { next }
+    hn > 0 {
+      l = $0
+      if (dash[h]) sub(/^\t+/, "", l)
+      if (l == delim[h]) { h++; if (h > hn) { hn = 0; h = 1 } }
+      else if (!lit[h] && (index(l, "$(") || index(l, "`"))) bad = 1
+      next
+    }
+    {
+      len = length($0); cont = 0; prev = (q == "" ? " " : "Q")
+      for (i = 1; i <= len; i++) {
+        ch = substr($0, i, 1); nx = substr($0, i + 1, 1)
+        if (q == "\047") { if (ch == q) q = ""; continue }
+        if (ch == "`" || (ch == "$" && nx == "(")) { bad = 1; next }
+        if (ch == "\\") {
+          if (i == len) cont = 1
+          else if (q == "") o = o "Q"
+          i++; prev = "Q"; continue
+        }
+        if (q != "") { if (ch == q) q = ""; continue }
+        if (ch == "$" && (nx == "\047" || nx == "\"")) { bad = 1; next }
+        if (ch == "\047" || ch == "\"") { q = ch; o = o "Q"; prev = "Q"; continue }
+        if (ch == "#" && index(" \t;|&()", prev)) break
+        if (ch == "<" && nx == "<") {
+          if (substr($0, i + 2, 1) == "<") { o = o " "; i += 2; prev = " "; continue }
+          i += 2; pn++; dash[pn] = 0; lit[pn] = 0; d = ""
+          if (substr($0, i, 1) == "-") { dash[pn] = 1; i++ }
+          while (substr($0, i, 1) ~ /[ \t]/) i++
+          ch = substr($0, i, 1)
+          if (ch == "\047" || ch == "\"") {
+            lit[pn] = 1; i++
+            while (i <= len && substr($0, i, 1) != ch) { d = d substr($0, i, 1); i++ }
+            i++
+          } else {
+            if (ch == "\\") { lit[pn] = 1; i++ }
+            while (substr($0, i, 1) ~ /[A-Za-z0-9_.-]/) { d = d substr($0, i, 1); i++ }
+          }
+          nx = substr($0, i, 1)
+          if (d == "" || (nx != "" && !index(" \t;|&<>)", nx))) { bad = 1; next }
+          delim[pn] = d; o = o " "; prev = " "; i--; continue
+        }
+        o = o ch; prev = ch
+      }
+      if (q != "" || cont) { if (pn) bad = 1; next }
+      o = o "\n"
+      if (pn) { hn = pn; pn = 0; h = 1 }
+    }
+    END {
+      if (bad || q != "" || hn > 0 || pn > 0) exit 1
+      gsub(/>[|&]|&>/, ">", o)
+      n = split(o, a, /[;|&(){}\n]/)
+      for (i = 1; i <= n; i++) {
+        sub(/^[ \t]+/, "", a[i])
+        if (a[i] == "") continue
+        split(a[i], w, /[ \t]+/)
+        if (!(w[1] in ok)) exit 1
+      }
+      exit 0
+    }'
+}
+# Gravar um arquivo .sql (cat > migracao.sql <<EOF) nao executa o SQL. No PowerShell a regra segue
+# igual, e a mensagem indica o Write.
+if [ "$SHELL_MODE" = bash ] && [ $((SQL_DROP + SQL_TRUNC)) -gt 0 ] && text_only_cmd; then
+  SQL_DROP=0
+  SQL_TRUNC=0
+fi
+SQL_HINT="Se o objetivo e so gravar um arquivo com esse SQL (migracao, por exemplo), use Write ou Edit: gravar nao executa nada, e permitido e nao conta como contorno. Para executar o SQL, vale o seguinte."
 FIND_DELETE=0
 has '(^|[[:space:]])-delete([[:space:]]|$)' && FIND_DELETE=1
 ESC_PAREN=0
@@ -790,10 +866,10 @@ check_sql() {
   esac
   local seg="$*"
   if [ "$SQL_DROP" -eq 1 ] && has_in "$seg" "$DROP_RE"; then
-    kit_deny_pretool "kit: DROP DATABASE/TABLE bloqueado. Rode manualmente se for intencional."
+    kit_deny_pretool "kit: DROP DATABASE/TABLE em comando de shell bloqueado. $SQL_HINT"
   fi
   if [ "$SQL_TRUNC" -eq 1 ] && has_in "$seg" "$TRUNC_RE"; then
-    kit_deny_pretool "kit: TRUNCATE bloqueado. Rode manualmente se for intencional."
+    kit_deny_pretool "kit: TRUNCATE em comando de shell bloqueado. $SQL_HINT"
   fi
   return 0
 }
