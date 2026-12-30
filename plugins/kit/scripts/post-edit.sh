@@ -11,7 +11,10 @@ INPUT="$(cat)"
 # Menor que o timeout do hook no hooks.json, para sobrar tempo ao advise.
 LIMIT="${KIT_FORMAT_TIMEOUT:-60}"
 
-TMPD="$(mktemp -d)" || exit 0
+TMPD="$(mktemp -d 2>/dev/null)" || {
+  echo "kit post-edit: sem pasta temporaria (TMPDIR); a formatacao e os avisos desta edicao nao rodaram" >&2
+  exit 2
+}
 trap 'rm -rf "$TMPD"' EXIT
 
 # Com set -m cada processo em segundo plano tem o proprio grupo: o limite derruba o formatter e os

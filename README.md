@@ -65,7 +65,7 @@ O kit não altera seu settings global (`~/.claude/settings.json` ou o de `CLAUDE
 | `git-destrutivo` | Nega `git push --force`/`-f`, `git reset --hard` e `git clean -fdx` |
 | `push` | `git push` pede confirmação: no Bash, por regra `ask` do settings; na ferramenta PowerShell, pelo guarda do kit |
 | `curl-wget` | Nega `curl` e `wget` (o registry do stack fica liberado no sandbox). Só é oferecido se o projeto não usa nenhum dos dois (skills, agents, commands, hooks, scripts do `package.json`, `Makefile`, `justfile`, regras `allow`/`ask`); senão o relatório diz quantos arquivos usam |
-| `powershell` | Só no Windows nativo: nega a ferramenta PowerShell inteira. Sem ele, o guarda confere nela só as formas destrutivas e a escrita e leitura de segredo listadas em Guardas, não tudo o que cobre no Bash |
+| `powershell` | Só no Windows nativo: nega a ferramenta PowerShell inteira. Sem ele, o guarda confere nela só as formas destrutivas, o `git push` (com o grupo `push`) e a escrita e leitura de segredo listadas em Guardas, não tudo o que cobre no Bash |
 | `sandbox` | Só no macOS e no Linux/WSL2 com `bwrap` e `socat`: liga o sandbox do Bash e pede confirmação para rodar fora dele |
 
 A escolha fica em `permissions.groups` do `.claude/kit.json`; no modo reparo, grupo que você desmarcou não volta a ser proposto. Habilitar o kit num projeto é o mesmo que instalar com `--scope project`: `enabledPlugins` e `extraKnownMarketplaces` vão para o settings do projeto.

@@ -41,7 +41,7 @@
     {
       "id": "powershell",
       "label": "PowerShell",
-      "description": "Nega a ferramenta PowerShell inteira. Sem ele, o guarda do kit confere só as formas listadas na documentação (destrutivo, escrita e leitura de segredo), não tudo o que o Bash cobre.",
+      "description": "Nega a ferramenta PowerShell inteira. Sem ele, o guarda do kit confere só as formas listadas na documentação (destrutivo, git push com o grupo push, escrita e leitura de segredo), não tudo o que o Bash cobre.",
       "platforms": ["windows"],
       "settings": { "permissions": { "deny": ["PowerShell"] } }
     },

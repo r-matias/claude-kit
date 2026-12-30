@@ -253,6 +253,19 @@
     { "name": "pwsh-push: groups com tipo errado pede confirmacao", "command": "git push origin feat", "expect": "ask", "reason": "precisa ser lista", "kit": {"permissions": {"groups": "push"}} },
     { "name": "pwsh-push: git stash push liberado", "command": "git stash push -m x", "expect": "allow", "kit": {"permissions": {"groups": ["push"]}} },
     { "name": "pwsh-push: git log --grep push liberado", "command": "git log --grep push", "expect": "allow", "kit": {"permissions": {"groups": ["push"]}} },
-    { "name": "pwsh-push: texto citando git push liberado", "command": "Write-Host \"git push\"", "expect": "allow", "kit": {"permissions": {"groups": ["push"]}} }
+    { "name": "pwsh-push: texto citando git push liberado", "command": "Write-Host \"git push\"", "expect": "allow", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: Git com maiuscula pede confirmacao", "command": "Git push origin feat", "expect": "ask", "reason": "grupo push", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: grupo na pasta da sessao vale com o cwd num repositorio filho", "command": "git push", "expect": "ask", "reason": "grupo push", "cwd": "web", "env": { "CLAUDE_PROJECT_DIR": "__BASE__" }, "workspace": { "repos": { "web": { "a.txt": "x\n" } } }, "files": { ".claude/kit.json": {"permissions": {"groups": ["push"]}} } },
+    { "name": "pwsh-push: grupo so no filho vale com git -C", "command": "git -C web push", "expect": "ask", "reason": "grupo push", "workspace": { "repos": { "web": { ".claude/kit.json": {"permissions": {"groups": ["push"]}} }, "api": { ".claude/kit.json": {"permissions": {"groups": []}} } } } },
+    { "name": "pwsh-push: grupo so no filho vale com -C repetido", "command": "git -C . -C .\\web push", "expect": "ask", "reason": "grupo push", "workspace": { "repos": { "web": { ".claude/kit.json": {"permissions": {"groups": ["push"]}} }, "api": { ".claude/kit.json": {"permissions": {"groups": []}} } } } },
+    { "name": "pwsh-push: grupo so no filho vale depois de cd", "command": "cd web; git push", "expect": "ask", "reason": "grupo push", "workspace": { "repos": { "web": { ".claude/kit.json": {"permissions": {"groups": ["push"]}} }, "api": { ".claude/kit.json": {"permissions": {"groups": []}} } } } },
+    { "name": "pwsh-push: push no filho sem o grupo nao esconde o do filho com ele", "command": "git -C api push; git -C web push", "expect": "ask", "reason": "grupo push", "workspace": { "repos": { "web": { ".claude/kit.json": {"permissions": {"groups": ["push"]}} }, "api": { ".claude/kit.json": {"permissions": {"groups": []}} } } } },
+    { "name": "pwsh-push: filho sem o grupo liberado", "command": "git -C api push", "expect": "allow", "workspace": { "repos": { "web": { ".claude/kit.json": {"permissions": {"groups": ["push"]}} }, "api": { ".claude/kit.json": {"permissions": {"groups": []}} } } } },
+    { "name": "pwsh-push: -C nao resolvivel usa o grupo da sessao", "command": "git -C $pasta push", "expect": "ask", "reason": "grupo push", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: -C entre aspas com espaco usa o grupo da sessao", "command": "git -C \"C:\\Meus Projetos\\web\" push", "expect": "ask", "reason": "grupo push", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-git: -C entre aspas com espaco, reset --hard negado", "command": "git -C \"C:\\Meus Projetos\\web\" reset --hard", "expect": "deny", "reason": "reset --hard" },
+    { "name": "pwsh-git: -C entre aspas com espaco, log --grep push liberado", "command": "git -C \"C:\\Meus Projetos\\web\" log --grep push", "expect": "allow", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-git: -C nao torna resolvivel a pasta perdida pelo cd", "command": "cd $x; git -C C:/proj status; Remove-Item -Recurse dist", "expect": "deny" },
+    { "name": "pwsh-git: -C em variavel nao muda a pasta dos comandos seguintes", "command": "git -C $x status; Remove-Item -Recurse dist", "expect": "allow" }
   ]
 }

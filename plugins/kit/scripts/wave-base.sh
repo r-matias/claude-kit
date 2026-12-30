@@ -13,7 +13,7 @@ if [ "${1:-}" = "diff" ] && [ "$#" -gt 1 ]; then
   [ "$#" -eq 4 ] || { [ "$#" -eq 5 ] && [ "$5" = "--name-only" ]; } || { echo "$uso" >&2; exit 1; }
   for h in "$3" "$4"; do
     [ "$h" = "HEAD" ] && continue
-    case "$h" in *[!0-9a-f]* | "") echo "kit: '$h' não é hash nem HEAD; $uso" >&2; exit 1 ;; esac
+    case "$h" in *[!0-9a-f]* | "") echo "kit: '$h' nao e hash nem HEAD; $uso" >&2; exit 1 ;; esac
   done
   if [ "$#" -eq 5 ]; then exec git -C "$2" diff --name-only "$3" "$4" --; fi
   exec git -C "$2" diff "$3" "$4" --

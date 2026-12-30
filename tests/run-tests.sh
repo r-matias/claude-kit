@@ -257,7 +257,7 @@ resolve_token() {
 
 run_case() {
   local script="$1" case_json="$2" ws base input out err code cwd file sid
-  local name skip c_cwd c_command c_tool has_raw c_raw c_file c_stop c_source c_args c_fake repeat expect exp_exit \
+  local name skip c_wait c_cwd c_command c_tool has_raw c_raw c_file c_stop c_source c_args c_fake repeat expect exp_exit \
     c_message c_mode c_env l_stderr l_stderr_not l_stderr_order l_absent l_exists l_contains l_stdout l_stdout_not stdout_empty has_out_expect reason json_check
   # Uma chamada de jq le todos os campos do caso; listas viram linhas.
   eval "$(jq -r --arg p "$TEST_PLATFORM" '
@@ -265,6 +265,7 @@ run_case() {
     @sh "name=\(.name)",
     @sh "skip=\(if has("platforms") and (.platforms | index($p)) == null then 1 else 0 end)",
     @sh "c_cwd=\(.cwd // "")",
+    @sh "c_wait=\(.wait // 0)",
     @sh "c_command=\(.command | tostring)",
     @sh "c_tool=\(.tool | tostring)",
     @sh "has_raw=\(has("raw_file"))",
@@ -354,6 +355,9 @@ run_case() {
   if [ "$repeat" = "true" ]; then
     (cd "$ws" && PATH="$cpath" TMPDIR="$ws/tmp" env -u CLAUDE_PROJECT_DIR ${envs[@]+"${envs[@]}"} "$TBASH" "$SCRIPTS/$script" ${args[@]+"${args[@]}"} <<<"$input" >"$ws/stdout2" 2>/dev/null)
   fi
+
+  # wait: segundos antes de conferir os arquivos, para acusar processo que sobrou do hook.
+  [ "$c_wait" = "0" ] || sleep "$c_wait"
 
   local why=""
   [ "$code" = "$exp_exit" ] || why="exit $code, esperado $exp_exit"
@@ -3225,7 +3229,7 @@ if [ -z "$FILTER" ]; then
   pre_bad=""
   for f in "$REPO"/plugins/kit/skills/*/SKILL.md; do
     hit="$(tr -d '\r' <"$f" | awk 'NR > 1 && $0 == "---" { exit } /^allowed-tools:/' | grep -oE 'Bash\([^)]*\)' |
-      grep -E '\((npm|npx|pip|go|rustup|cargo|dotnet|gem|brew|winget|sudo|apt)[ )]|\(git (-[^ ]+ )*\*|\(git -C|\(git (branch|push|commit|checkout|switch|restore|reset|clean|stash|tag|merge|rebase)( .*)?\*\)' | paste -sd' ' -)"
+      grep -E '\((npm|npx|pnpm|yarn|bun|pip3?|pipx|uv|go|rustup|cargo|dotnet|gem|brew|winget|choco|scoop|sudo|apt|apt-get)[ )]|\(git (-[^ ]+ )*\*|\(git -C|\(git (branch|push|commit|checkout|switch|restore|reset|clean|stash|tag|merge|rebase)( .*)?\*\)' | paste -sd' ' -)"
     [ -z "$hit" ] || pre_bad+="$(basename "$(dirname "$f")"): $hit "
   done
   tr -d '\r' <"$REPO/plugins/kit/skills/execute/SKILL.md" | grep -q '^allowed-tools:.* Bash(git branch --show-current) ' || pre_bad+="execute: consulta de branch "

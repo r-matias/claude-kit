@@ -4,6 +4,25 @@ O que mudou em cada versão, do ponto de vista de quem usa o kit. Depois de atua
 
 Versões anteriores à 0.9.3 estão nas tags do repositório.
 
+## Não publicado
+
+### Mudou
+
+- **`/kit:init` não instala mais nada sem a confirmação do Claude Code.** As instalações globais de servidor de linguagem (`npm install -g`, `go install`, `brew install` e as outras) saíram da liberação automática da skill. Depois do seu "sim" na proposta, o Claude Code pede a confirmação dele em cada uma; a negada vira aviso no relatório.
+- **`/kit:execute` não consegue mais criar nem apagar branch sem confirmação.** A liberação cobria `git branch` com qualquer argumento e, pelo curinga de `git -C`, outros comandos do git. Agora cobre só `git branch --show-current`, e o diff das waves sai pelo `wave-base.sh diff`.
+- **O grupo `push` vale também na ferramenta PowerShell.** Com `push` em `permissions.groups`, `git push` por ela pede confirmação, e é negado em `bypassPermissions`. Quem pede é o guarda: nada muda no settings, e projeto já configurado não precisa rodar o `/kit:init` de novo. Em pasta com vários repositórios, vale o grupo da pasta aberta, da pasta do comando ou do repositório do push.
+
+### Corrigido
+
+- **O aviso depois da edição cita a linha certa.** O formatter e o aviso rodavam ao mesmo tempo, e o número da linha podia ser o de antes da formatação. Agora o aviso sai depois do formatter. Formatter que passa de 60 s é interrompido, com mensagem.
+- **`git -C` com pasta entre aspas e com espaço não escapa mais do guarda.** Em `git -C "C:/Meus Projetos/web" ...`, o guarda perdia o subcomando e deixava passar o que nega sem o `-C`, como `git reset --hard` e `git push --force`. Corrigido no Bash e no PowerShell, inclusive para `git -c nome="valor com espaço"`.
+- **Descrição do `/kit:setup` legível por qualquer leitor de YAML.** O cabeçalho da skill tinha um `: ` sem aspas, que leitores mais rígidos recusam.
+- **`/kit:map` e `/kit:drift` sem regras de escrita repetidas.** Os arquivos que cada um pode gravar são os mesmos.
+
+### ts-lsp
+
+- **Teto de memória que não funciona agora avisa.** Quando o sistema não informava a memória dos processos, o `ts-lsp` contava 0 MB e o limite da árvore deixava de valer em silêncio. Agora ele diz o motivo, e `/kit:setup` e `/kit:init` mostram `aviso ts-lsp` quando a medição falha na máquina. O limite de heap de cada `tsserver` não depende disso.
+
 ## 0.10.16
 
 ### Corrigido

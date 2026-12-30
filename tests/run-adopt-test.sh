@@ -113,14 +113,15 @@ if [ -n "$bak" ] && cmp -s "$W/settings.before" "$bak"; then ok "backup do setti
 if jq -e --slurpfile b "$W/settings.before" '.hooks == $b[0].hooks' "$S" >/dev/null 2>&1; then ok "hooks do settings.json intocados"; else ko "hooks do settings.json intocados" "$(jq -c '.hooks' "$S" 2>&1 | head -c 300)"; fi
 if jq -e '.enabledPlugins["kit@claude-kit"] == true and (.extraKnownMarketplaces["claude-kit"] != null)' "$S" >/dev/null 2>&1; then ok "settings.json habilita kit@claude-kit"; else ko "settings.json habilita kit@claude-kit" "$(jq -c '{enabledPlugins, extraKnownMarketplaces}' "$S" 2>&1)"; fi
 if jq -e '(.permissions.deny // []) | index("Skill(kit:fix)") != null' "$S" >/dev/null 2>&1; then ok "settings.json traz Skill(kit:fix) em deny"; else ko "settings.json traz Skill(kit:fix) em deny" "$(jq -c '.permissions' "$S" 2>&1)"; fi
-if jq -e '.enabledPlugins["typescript-lsp@claude-plugins-official"] == true' "$S" >/dev/null 2>&1; then ok "settings.json liga o plugin LSP oficial da linguagem"; else ko "settings.json liga o plugin LSP oficial da linguagem" "$(jq -c '.enabledPlugins' "$S" 2>&1)"; fi
+if jq -e '.enabledPlugins["ts-lsp@claude-kit"] == true and .enabledPlugins["typescript-lsp@claude-plugins-official"] == false' "$S" >/dev/null 2>&1; then ok "settings.json liga o ts-lsp e desliga o typescript-lsp oficial"; else ko "settings.json liga o ts-lsp e desliga o typescript-lsp oficial" "$(jq -c '.enabledPlugins' "$S" 2>&1)"; fi
 if jq -e '[(.permissions.deny // [])[] | select(test("^Bash\\((curl|wget)"))] == []' "$S" >/dev/null 2>&1; then ok "settings.json sem deny de curl/wget (a skill status-api usa curl)"
 else ko "settings.json sem deny de curl/wget (a skill status-api usa curl)" "$(jq -c '.permissions.deny' "$S" 2>&1)"; fi
 if grep -qE 'curl/wget usados por [0-9]+ arquivos? do projeto[^;]*; deny não aplicado' "$W/claude.out"; then ok "relatório registra curl/wget usados e deny não aplicado"
 else ko "relatório registra curl/wget usados e deny não aplicado" "$(tail -n 12 "$W/claude.out")"; fi
 [ ! -e "$P/.claude/kit-settings.suggested.json" ] && ok "nenhum arquivo de sugestão gerado" || ko "nenhum arquivo de sugestão gerado" "kit-settings.suggested.json existe"
-if grep -qF 'Próximo: /kit:spec' "$W/claude.out" && ! grep -qE 'run-skill-generator|/verify\b' "$W/claude.out"; then ok "relatório termina no /kit:spec, sem /run-skill-generator nem /verify"
-else ko "relatório termina no /kit:spec, sem /run-skill-generator nem /verify" "$(tail -n 12 "$W/claude.out")"; fi
+# A fixture tem tela e nenhuma direcao visual: o /kit:design vem antes da SPEC.
+if [ "$(tr -d '\r' <"$W/claude.out" | grep -v '^ *$' | tail -n 1)" = 'Pronto. Próximo: /kit:design, depois /kit:spec <ideia>' ] && ! grep -qE 'run-skill-generator|/verify\b' "$W/claude.out"; then ok "relatório termina no /kit:design e /kit:spec, sem /run-skill-generator nem /verify"
+else ko "relatório termina no /kit:design e /kit:spec, sem /run-skill-generator nem /verify" "$(tail -n 12 "$W/claude.out")"; fi
 
 # Repositorio novo, sem .claude e sem curl/wget em lugar nenhum: o deny entra.
 N="$W/novo"
@@ -146,7 +147,7 @@ else ko "repositório novo sem curl/wget: settings.json com deny de curl e wget"
 if ! grep -qF 'deny não aplicado' "$W/novo.out"; then ok "repositório novo sem curl/wget: relatório sem aviso de deny não aplicado"
 else ko "repositório novo sem curl/wget: relatório sem aviso de deny não aplicado" "$(grep -F 'deny não aplicado' "$W/novo.out")"; fi
 if jq -e '(.permissions.groups | sort) == ["curl-wget", "git-destrutivo", "push", "segredos"]' "$N/.claude/kit.json" >/dev/null 2>&1 &&
-  jq -e '(has("sandbox") | not) and ((.permissions.deny // []) | index("PowerShell") == null) and ((.permissions.deny // []) | index("Read(**/.env)") != null)' "$N/.claude/settings.json" >/dev/null 2>&1; then
+  jq -e '((.sandbox // {} | keys) - ["excludedCommands", "network"] == []) and ((.permissions.deny // []) | index("PowerShell") == null) and ((.permissions.deny // []) | index("Read(**/.env)") != null)' "$N/.claude/settings.json" >/dev/null 2>&1; then
   ok "repositório novo: só os grupos marcados entram e ficam em permissions.groups"
 else ko "repositório novo: só os grupos marcados entram e ficam em permissions.groups" "$(jq -c '.permissions' "$N/.claude/kit.json" "$N/.claude/settings.json" 2>&1 | tr '
 ' ' ')"; fi

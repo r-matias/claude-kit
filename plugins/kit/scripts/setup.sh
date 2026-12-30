@@ -106,7 +106,7 @@ cmd_check() {
     echo "aviso sandbox: o AppArmor restringe user namespaces (Ubuntu 24.04+) e o bwrap pode falhar; veja a seção de sandbox no Linux da documentação do Claude Code"
   fi
   if [ "$p" = "windows" ] && command -v jq >/dev/null 2>&1 && ! powershell_denied; then
-    echo "aviso powershell: a ferramenta PowerShell passa pelo guarda do kit só nas formas listadas na documentação (destrutivo, escrita e leitura de segredo); para negá-la inteira, aplique o grupo powershell do /kit:init ou ponha \"PowerShell\" em permissions.deny"
+    echo "aviso powershell: a ferramenta PowerShell passa pelo guarda do kit só nas formas listadas na documentação (destrutivo, git push com o grupo push, escrita e leitura de segredo); para negá-la inteira, aplique o grupo powershell do /kit:init ou ponha \"PowerShell\" em permissions.deny"
   fi
   return "$missing"
 }

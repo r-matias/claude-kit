@@ -371,16 +371,19 @@ ask_later() {
 }
 
 # 0 se o grupo esta em permissions.groups de algum kit.json da sessao. kit.json ilegivel conta como
-# ligado, com o arquivo em GROUP_BAD e o motivo em GROUP_WHY. Uso: group_on <id>
+# ligado, com o arquivo em GROUP_BAD e o motivo em GROUP_WHY. Uso: group_on <id> [pasta]...
+# Sem pasta, procura a partir do cwd do hook.
 GROUP_BAD=""
 GROUP_WHY=""
 group_on() {
-  local root r
+  local root r d g="$1"
+  shift
+  [ "$#" -gt 0 ] || set -- "$START_DIR"
   GROUP_BAD=""
   GROUP_WHY=""
   while IFS= read -r root; do
     [ -n "$root" ] || continue
-    r="$(jq -r --arg g "$1" 'if type == "object" and ((.permissions // {}) | type == "object") then
+    r="$(jq -r --arg g "$g" 'if type == "object" and ((.permissions // {}) | type == "object") then
         ((.permissions.groups // []) | if type == "array" then any(.[]; . == $g) else "x" end)
       else "x" end' "$root/.claude/kit.json" 2>/dev/null)"
     r="${r//$CR/}"
@@ -390,7 +393,7 @@ group_on() {
       x) GROUP_BAD="$root/.claude/kit.json"; GROUP_WHY="tem permissions ou permissions.groups com tipo errado (groups precisa ser lista)"; return 0 ;;
       *) GROUP_BAD="$root/.claude/kit.json"; GROUP_WHY="nao e JSON valido (jq . mostra o erro)"; return 0 ;;
     esac
-  done < <(kit_kit_roots "$START_DIR")
+  done < <(for d in "$@"; do kit_kit_roots "$d"; done)
   return 1
 }
 
@@ -686,29 +689,52 @@ git_discard() {
 
 # Ferramenta PowerShell com o grupo push: a regra Bash(git push *) do grupo nao vale nela. Fica no
 # guarda porque uma regra PowerShell(...) no settings religa a ferramenta que o deny de Bash desligou.
-PUSH_OFF=0
+# Vale o grupo da pasta da sessao, do cwd e do repositorio do push: o cwd pode ser um repositorio
+# filho da pasta aberta, e o -C pode apontar para outro. Recebe a pasta do git (vazia: nao resolvida).
+# PUSH_OFF: pastas ja conferidas sem o grupo, uma por linha.
+PUSH_OFF="$NL"
 push_ask() {
-  local why=""
-  [ "$PUSH_OFF" -eq 0 ] && [ -z "$ASK_MSG" ] || return 0
-  group_on push || { PUSH_OFF=1; return 0; }
+  local why="" dir="${1:-$START_DIR}"
+  [ -z "$ASK_MSG" ] || return 0
+  case "$PUSH_OFF" in *"$NL$dir$NL"*) return 0 ;; esac
+  group_on push "$dir" "$START_DIR" "$PROJECT_REAL" || { PUSH_OFF+="$dir$NL"; return 0; }
   [ -z "$GROUP_BAD" ] || why=" $GROUP_BAD $GROUP_WHY; o grupo push nao pode ser conferido."
   ask_later "kit: git push pede confirmacao (grupo push).$why" \
     "kit: git push pela ferramenta PowerShell bloqueado em bypassPermissions (grupo push, sem como confirmar).$why Rode manualmente."
 }
 
+# Subcomandos do git, para achar o verdadeiro quando o valor de -C ou -c veio partido.
+GIT_SUBS=" add am apply archive bisect blame branch bundle cat-file checkout cherry-pick clean clone commit config describe diff fetch filter-branch for-each-ref format-patch gc grep init log ls-files ls-remote ls-tree maintenance merge merge-base mv notes prune pull push range-diff rebase reflog remote reset restore rev-list rev-parse revert rm shortlog show show-ref sparse-checkout stash status submodule switch symbolic-ref tag update-index update-ref worktree write-tree "
+
 check_git() {
   local -a w=("$@")
-  local i=1 n=$# sub="" tok
+  local i=1 n=$# j val=0 sub="" tok dir="" cur="$CUR" cur_ok="$CUR_OK"
   while [ "$i" -lt "$n" ]; do
     tok="${w[$i]}"
     case "$tok" in
-      -C | -c | --git-dir | --work-tree | --namespace) i=$((i + 2)); continue ;;
+      -C)
+        # Resolve como o cd; a pasta corrente do comando volta depois do laco.
+        if [ "$SHELL_MODE" = pwsh ] && [ $((i + 1)) -lt "$n" ]; then do_cd cd -- "${w[$((i + 1))]}"; fi
+        val=1; i=$((i + 2)); continue ;;
+      -c | --git-dir | --work-tree | --namespace) val=1; i=$((i + 2)); continue ;;
+      --*=*) val=1; i=$((i + 1)); continue ;;
       -*) i=$((i + 1)); continue ;;
     esac
+    # As aspas ja sairam: em git -C "C:/a b" push, a palavra depois do valor e resto do caminho. Vale o
+    # primeiro subcomando conhecido adiante, com a pasta nao resolvida.
+    if [ "$val" -eq 1 ]; then
+      for ((j = i; j < n; j++)); do
+        case "$GIT_SUBS" in *" ${w[$j]} "*) break ;; esac
+      done
+      if [ "$j" -lt "$n" ] && [ "$j" -gt "$i" ]; then i="$j"; tok="${w[$j]}"; CUR_OK=0; fi
+    fi
     sub="$tok"
     i=$((i + 1))
     break
   done
+  [ "$CUR_OK" -eq 1 ] && dir="$CUR"
+  CUR="$cur"
+  CUR_OK="$cur_ok"
   local -a rest=()
   [ "$i" -lt "$n" ] && rest=("${w[@]:$i}")
   case "$sub" in
@@ -725,7 +751,7 @@ check_git() {
           :?*) kit_deny_pretool "kit: git push com refspec ':<ref>' bloqueado (apaga ref do remoto). Rode manualmente se for intencional." ;;
         esac
       done
-      if [ "$SHELL_MODE" = pwsh ]; then push_ask; fi ;;
+      if [ "$SHELL_MODE" = pwsh ]; then push_ask "$dir"; fi ;;
     reset)
       for tok in ${rest[@]+"${rest[@]}"}; do
         [ "$tok" = "--hard" ] && kit_deny_pretool "kit: git reset --hard bloqueado. Use git stash ou rode manualmente."

@@ -2,17 +2,17 @@
 
 ## Retomada
 
-**Próxima tarefa — [A8 · Validar e documentar a versão de referência](implementacao/01-claude-code.md#a8).** A1 a A7 estão em `main`, sem versão nova; o commit de A7 é local, sem push. Começar pela revisão dos itens A1 a A7 e pelas validações estritas. As sessões reais de A8 geram custo e precisam de autorização.
+**Próxima tarefa — [B1 · Registrar contratos e criar testes de caracterização](implementacao/02-nucleo.md#b1).** A fase 1 (A1 a A8) está em `main`, sem versão nova. Começar pelo levantamento de entradas, saídas, códigos de retorno e efeitos em disco dos scripts. Enquanto não houver versão nova, a correção de `git -C` com espaço ([S11](#s11)) não chega a quem usa a 0.10.16.
 
 | Ponto de controle | Último registro de 30/12/2026 |
 | --- | --- |
-| Base conferida | `main` em `db663c4` para A7, `kit` 0.10.16, `ts-lsp` 0.1.1. Conferir o HEAD atual antes de editar. |
-| Concluído | Fase 0 e A1 a A7. [Resultados da análise](plano-claude-code-codex.md#evidência-da-análise) e registros de [A1](#s04), [A2](#s05), [A3](#s06), [A4](#s07), [A5](#s08), [A6](#s09) e [A7](#s10). |
-| Em andamento | Nenhuma. Na fase 1 falta A8. |
-| Alterações sem commit deste trabalho | Nenhuma. A7 foi commitado em `main` a pedido do usuário, sem push. A1 a A6 foram commitados e enviados para `main` em 30/12/2026, sem versão, tag nem `CHANGELOG`. `CLAUDE.md` é local e ignorado pelo Git neste checkout. |
+| Base conferida | `main` em `2ff60f3` para A8, `kit` 0.10.16, `ts-lsp` 0.1.1. Conferir o HEAD atual antes de editar. |
+| Concluído | Fase 0 e fase 1. [Resultados da análise](plano-claude-code-codex.md#evidência-da-análise) e registros de [A1](#s04), [A2](#s05), [A3](#s06), [A4](#s07), [A5](#s08), [A6](#s09), [A7](#s10) e [A8](#s11). |
+| Em andamento | Nenhuma. |
+| Alterações sem commit deste trabalho | Nenhuma. A7 e A8 foram commitados em `main` a pedido do usuário, sem push. A1 a A6 já foram enviados. Sem versão nem tag; o `CHANGELOG` tem a seção "Não publicado". `CLAUDE.md` é local e ignorado pelo Git neste checkout. |
 | Trabalho anterior a preservar | `SPEC.md` e `PLAN.md` de `docs/specs/gate-merge/` e `docs/specs/gate-fast-forward/` não são desta iniciativa. Foram commitados à parte, a pedido do usuário. Deixá-los intactos. |
-| Bloqueios | Nenhum para a parte local de A8. |
-| Próxima decisão de produto | Nenhuma aberta. Tomadas pelo usuário: cobrir PowerShell pelo guarda (A3) e tirar do init toda instalação pré-aprovada (A4). |
+| Bloqueios | Nenhum. |
+| Próxima decisão de produto | Publicar ou não a fase 1 como versão nova do `kit` e do `ts-lsp` antes da fase 2. Tomadas pelo usuário: cobrir PowerShell pelo guarda (A3) e tirar do init toda instalação pré-aprovada (A4). |
 
 **Pedido curto para uma sessão nova**
 
@@ -58,7 +58,7 @@ Estados permitidos — `pendente`, `em curso`, `em validação`, `bloqueado` e `
 | [A5 Avaliar comandos injetados e versão mínima](implementacao/01-claude-code.md#a5) | feito | [S08](#s08) |
 | [A6 Verificar a ordem de formatação e avisos](implementacao/01-claude-code.md#a6) | feito | [S09](#s09) |
 | [A7 Diagnosticar o limite de memória do ts-lsp](implementacao/01-claude-code.md#a7) | feito | [S10](#s10) |
-| [A8 Validar e documentar a versão de referência](implementacao/01-claude-code.md#a8) | pendente | — |
+| [A8 Validar e documentar a versão de referência](implementacao/01-claude-code.md#a8) | feito | [S11](#s11) |
 
 ### Fase 2 · Preparar o núcleo compartilhado
 
@@ -161,7 +161,7 @@ Adicionar registros em ordem cronológica. Incrementar o último ID e usá-lo co
 - **Entregue** — com `push` em `permissions.groups`, o `guard-pwsh.sh` pede confirmação em `git push` que não foi negado, e nega em `bypassPermissions`. A lógica fica em [guard-bash.sh](../plugins/kit/scripts/guard-bash.sh), e a leitura do grupo `segredos` passou a usar a mesma função. `kit.json` ilegível conta como grupo ligado. O grupo continua gravando só `Bash(git push *)`. Descrição do grupo e documentação atualizadas.
 - **Testes locais** — 19 casos novos em `guard-pwsh.json`, 10 deles falhando antes da mudança, e dois casos no grupo `setup` (sem regra `PowerShell(...)`; reparo idempotente que preserva `allow`, `ask` e `deny`). Suíte completa com 1243 sucessos e 1 falha em 930 s, por `fork: Resource temporarily unavailable` em `tee ${DIR}/.env`. O grupo `guard-bash.sh`, repetido sozinho, passou nos 402 casos, inclusive nesse. Depois, `--changed` com o código final, que inclui os grupos de guarda e do kit, passou nas 1249 checagens, sem falhas, em 793 s. Validação estrita do plugin aprovada.
 - **Ensaio real** — `run-guards-live-test.sh`, 11 de 11, quatro deles novos, com remoto local descartável. Com o grupo, o push não chegou ao remoto nas duas ferramentas, e no PowerShell a saída traz o motivo do guarda. Sem o grupo, chegou nas duas. No `-p` o pedido vira negação; a pergunta na tela de uma sessão interativa não foi observada.
-- **Limite** — `Git push` com maiúscula e alias do git escapam do guarda. No Bash vale só o texto da regra, então `git -C <pasta> push` pode não casar com ela; não foi testado e ficou fora do escopo escolhido. Em `bypassPermissions`, a regra `ask` do Bash pode passar direto, como o README avisa. Linux e macOS não testados. `CHANGELOG` fica para a entrega da fase. Sem revisão independente, commit ou publicação.
+- **Limite** — Alias do git escapa do guarda. (Corrigido em A8: aqui se dizia que `Git push` com maiúscula também escapava; ele é coberto.) No Bash vale só o texto da regra, então `git -C <pasta> push` pode não casar com ela; não foi testado e ficou fora do escopo escolhido. Em `bypassPermissions`, a regra `ask` do Bash pode passar direto, como o README avisa. Linux e macOS não testados. `CHANGELOG` fica para a entrega da fase. Sem revisão independente, commit ou publicação.
 - **Próximo passo** — A4, pelo `allowed-tools` de `execute`.
 
 ### S07
@@ -206,6 +206,20 @@ Adicionar registros em ordem cronológica. Incrementar o último ID e usá-lo co
 - **Suíte completa** — não houve execução inteira sem falhas. A primeira, com 1269 sucessos e 1 falha, achou um defeito real desta entrega: sem `settings.local.json`, o aviso não saía. Corrigido. A segunda, já com o código final, teve 1266 sucessos e 3 falhas em 4545 s, com a máquina ocupada por outras sessões. Um `verify-gate.sh` travou no `fork` por mais de uma hora e foi encerrado à mão, o que derrubou o caso dele (`programa ausente`); as outras foram `2002 arquivos em ate 30s` (54 s) e `ui capture` de app que não responde. Repetidos sozinhos, com `--jobs 1`, os três grupos passaram: 4, 54 e 143 casos.
 - **Limite** — a falha de medição foi simulada; não foi repetida numa sandbox real. O `status` mede no ambiente do Bash, que pode ter permissões diferentes das do LSP. O `/kit:setup` não foi executado em sessão real com o aviso. Linux e macOS não testados. A versão do `ts-lsp` não mudou: como ele tem alteração própria, precisa de versão nova na entrega da fase. Commit local a pedido do usuário. Sem revisão independente, push ou publicação.
 - **Próximo passo** — A8, pela revisão de A1 a A7 e pelas validações estritas.
+
+### S11
+
+**30/12/2026 · A8 · Versão de referência do Claude** — Estado `feito`. Base `main` em `2ff60f3`, `kit` 0.10.16 e `ts-lsp` 0.1.1 com as mudanças da fase, Windows com Git Bash, Claude Code 2.1.357. As cinco sessões reais do roteiro foram autorizadas pelo usuário.
+
+- **Primeira revisão independente** — reprovou com três achados, corrigidos. O grupo `push` não valia no PowerShell com repositórios filhos (`cwd` no filho, `cd` ou `-C`). O `post-edit.sh` saía em silêncio sem pasta temporária. O teste do limite não provava a morte dos processos filhos do formatter; agora prova, e acusou a alteração feita de propósito no script. Também estava errado o registro de que `Git push` com maiúscula escapava.
+- **Segunda revisão** — só das correções, reprovou com um achado, anterior à fase: em `git -C "<pasta com espaço>"`, o guarda perdia o subcomando. Confirmado passando o comando ao script do guarda, no Bash e no PowerShell: `git reset --hard` saía sem negação. Corrigido em [guard-bash.sh](../plugins/kit/scripts/guard-bash.sh), também para `git -c` com valor entre aspas. Os três achados menores foram tratados. Essa última correção não passou por uma terceira revisão.
+- **Testes locais** — suíte completa com o código final, 1287 sucessos e 0 falhas em 788 s. Dois casos de symlink são pulados por falta de suporte no sistema. Validação estrita do marketplace, do `kit` e do `ts-lsp` aprovada; licença e ícone ausentes seguem fora da trilha.
+- **Sessões reais** — com o pacote do checkout: skills 7 de 7, permissões 34 de 34, drift 11 de 11 e guardas 11 de 11. A de guardas foi repetida com o código final; as outras rodaram antes da correção de `git -C`.
+- **Adoção** — 26 sucessos e 3 falhas, todas por expectativa antiga de [run-adopt-test.sh](../tests/run-adopt-test.sh): `ts-lsp` no lugar do plugin oficial, `/kit:design` na última linha em projeto com tela e `sandbox.network` sem o grupo `sandbox`. As três asserções corrigidas passam sobre as saídas guardadas dessa execução. A sessão não foi repetida.
+- **Entregue** — correções acima, casos novos de fixture, campo `wait` no runner, documentação e `CHANGELOG` na seção "Não publicado". A versão dos manifestos não mudou, porque não há publicação.
+- **Limites aceitos** — sem prova em sessão real: `/kit:setup`, `/kit:map` e `/kit:execute` completos, o efeito do `post-edit.sh` numa edição e a pergunta de push na tela. O usuário optou pelas cinco sessões do roteiro, sem `run-execute-live-test.sh`. Linux e macOS não testados; a CI ainda não rodou com as mudanças de A7 e A8.
+- **Pendências fora do escopo** — com o `cwd` num repositório filho, o grupo `segredos` do guarda não lê o `kit.json` da pasta-mãe. A referência agora diz isso; avaliar em B2. O guarda também nega heredoc de script cujo texto cita comando destrutivo, como edição de fixture por `python`; usar Edit ou Write.
+- **Próximo passo** — B1, depois da decisão do usuário sobre publicar a fase 1.
 
 ## O que registrar ao final de cada sessão
 
