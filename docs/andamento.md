@@ -1,0 +1,198 @@
+# Acompanhamento do suporte a Claude Code e Codex
+
+## Retomada
+
+**Próxima tarefa — [A6 · Verificar a ordem de formatação e avisos](implementacao/01-claude-code.md#a6).** A1 a A5 estão feitos e commitados em `main`, sem versão nova. Começar pelos dois hooks de `PostToolUse` em [hooks.json](../plugins/kit/hooks/hooks.json), `format.sh` e `advise.sh`.
+
+| Ponto de controle | Último registro de 30/12/2026 |
+| --- | --- |
+| Base conferida | `main` em `3ee41d4` até A5, `kit` 0.10.16, `ts-lsp` 0.1.1. Conferir o HEAD atual antes de editar. |
+| Concluído | Fase 0 e A1 a A5. [Resultados da análise](plano-claude-code-codex.md#evidência-da-análise) e registros de [A1](#s04), [A2](#s05), [A3](#s06), [A4](#s07) e [A5](#s08). |
+| Em andamento | Nenhuma. Fase 1 iniciada, com A6 a A8 pendentes. |
+| Alterações sem commit deste trabalho | Nenhuma até A5: tudo foi commitado e enviado para `main` em 30/12/2026, a pedido do usuário, sem versão, tag nem `CHANGELOG`. Os arquivos de cada item estão nos registros S04 a S08. `CLAUDE.md` é local e ignorado pelo Git neste checkout. |
+| Trabalho anterior a preservar | `SPEC.md` e `PLAN.md` de `docs/specs/gate-merge/` e `docs/specs/gate-fast-forward/` não são desta iniciativa. Foram commitados à parte, a pedido do usuário. Deixá-los intactos. |
+| Bloqueios | Nenhum para A6. O teste de memória do Windows precisa de acesso à consulta de processos. Detalhes em S01. |
+| Próxima decisão de produto | Nenhuma aberta. Tomadas pelo usuário: cobrir PowerShell pelo guarda (A3) e tirar do init toda instalação pré-aprovada (A4). |
+
+**Pedido curto para uma sessão nova**
+
+> Retome o suporte a Claude Code e Codex pelo docs/andamento.md. Execute o próximo item disponível, valide o resultado e atualize o andamento antes de encerrar.
+
+## Como retomar numa sessão nova
+
+1. Abrir a raiz do repositório. Ler a seção Retomada, a última entrada do histórico e o roteiro do item. Conferir a situação real com os comandos abaixo, inclusive arquivos novos que não aparecem no diff.
+2. Se houver um item em curso, continuar do último passo registrado. Se a tarefa estiver bloqueada, verificar se a causa persiste. Sem trabalho em curso, selecionar o primeiro item pendente com dependências satisfeitas. Cada roteiro explicita a ordem. Se o painel divergir dos arquivos, reconciliar com o histórico e os testes antes de repetir trabalho.
+3. Para um pedido de implementação, marcar o item `em curso` e anotar a base antes de editar. Por padrão, trabalhar em um item por sessão, como nos aditivos do projeto. Uma pergunta de status ou revisão documental não inicia a implementação.
+4. Ao concluir um passo importante, interromper o trabalho ou preparar a compactação do contexto, atualizar a seção Retomada. Incluir o passo exato restante, arquivos já alterados, comandos em execução, resultado parcial e qualquer decisão ainda necessária.
+5. Antes de encerrar, atualizar o quadro e acrescentar uma entrada em Histórico. Registrar falhas e testes não executados. Quando faltar prova de aceite, deixar o item `em validação`. Uma tarefa concluída pode estar sem commit. Commit, tag, push e publicação são ações distintas e dependem do pedido do usuário.
+6. Conferir se a próxima tarefa aponta para o lugar certo e se outra pessoa conseguiria prosseguir apenas com estes arquivos. Se as três fases terminarem, registrar versão efetivamente liberada e limitações restantes.
+
+```bash
+git status --short --branch --untracked-files=all
+git log -3 --oneline
+git diff --stat
+git diff --cached --stat
+```
+
+## Quadro de execução
+
+Este quadro é a fonte do estado de cada item. Os roteiros definem escopo, arquivos, testes e condições de aceite. O [plano técnico](plano-claude-code-codex.md) guarda a análise, a arquitetura proposta e as referências oficiais. As sete etapas técnicas foram agrupadas em três fases com a preparação do núcleo antecipada para a fase 2.
+
+Estados permitidos — `pendente`, `em curso`, `em validação`, `bloqueado` e `feito`. A coluna Registro aponta para a última sessão que tratou do item. Um bloqueio deve incluir causa e condição para retomar. Marcar `feito` apenas com evidência de aceite no histórico.
+
+### Fase 0 · Análise e preparação
+
+| Item | Estado | Registro |
+| --- | --- | --- |
+| [0.1 Inventário e testes exploratórios](plano-claude-code-codex.md#evidência-da-análise) | feito | [S01](#s01) |
+| [0.2 Plano, roteiros e retomada](#como-retomar-numa-sessão-nova) | feito | [S02](#s02) |
+
+### Fase 1 · Estabilizar o Claude Code
+
+| Item | Estado | Registro |
+| --- | --- | --- |
+| [A1 Corrigir os metadados de setup](implementacao/01-claude-code.md#a1) | feito | [S04](#s04) |
+| [A2 Ajustar permissões por caminho em map e drift](implementacao/01-claude-code.md#a2) | feito | [S05](#s05) |
+| [A3 Alinhar confirmação de push em Bash e PowerShell](implementacao/01-claude-code.md#a3) | feito | [S06](#s06) |
+| [A4 Reduzir pré-aprovações de execute e init](implementacao/01-claude-code.md#a4) | feito | [S07](#s07) |
+| [A5 Avaliar comandos injetados e versão mínima](implementacao/01-claude-code.md#a5) | feito | [S08](#s08) |
+| [A6 Verificar a ordem de formatação e avisos](implementacao/01-claude-code.md#a6) | pendente | — |
+| [A7 Diagnosticar o limite de memória do ts-lsp](implementacao/01-claude-code.md#a7) | pendente | — |
+| [A8 Validar e documentar a versão de referência](implementacao/01-claude-code.md#a8) | pendente | — |
+
+### Fase 2 · Preparar o núcleo compartilhado
+
+| Item | Estado | Registro |
+| --- | --- | --- |
+| [B1 Registrar contratos e criar testes de caracterização](implementacao/02-nucleo.md#b1) | pendente | — |
+| [B2 Centralizar raízes e configuração](implementacao/02-nucleo.md#b2) | pendente | — |
+| [B3 Separar política e formato dos eventos](implementacao/02-nucleo.md#b3) | pendente | — |
+| [B4 Isolar estado, verificação e dispensas](implementacao/02-nucleo.md#b4) | pendente | — |
+| [B5 Separar diagnóstico, regras e recursos de cada cliente](implementacao/02-nucleo.md#b5) | pendente | — |
+| [B6 Comprovar compatibilidade com o Claude](implementacao/02-nucleo.md#b6) | pendente | — |
+| [B7 Fortalecer a qualidade das especificações, dos planos e das verificações](implementacao/02-nucleo.md#b7) | pendente | [S03](#s03) |
+
+### Fase 3 · Integrar e validar o Codex
+
+| Item | Estado | Registro |
+| --- | --- | --- |
+| [C1 Gerar pacote e catálogo isolados](implementacao/03-codex.md#c1) | pendente | — |
+| [C2 Instalar o piloto e testar kit-setup](implementacao/03-codex.md#c2) | pendente | — |
+| [C3 Adotar projetos e controlar confiança](implementacao/03-codex.md#c3) | pendente | — |
+| [C4 Adaptar agentes, spec, epic e plan](implementacao/03-codex.md#c4) | pendente | — |
+| [C5 Tratar comandos e confirmações](implementacao/03-codex.md#c5) | pendente | — |
+| [C6 Proteger patches e processar edições](implementacao/03-codex.md#c6) | pendente | — |
+| [C7 Integrar contexto, compactação, gate e notificações](implementacao/03-codex.md#c7) | pendente | — |
+| [C8 Adaptar map, drift, hunt e fix](implementacao/03-codex.md#c8) | pendente | — |
+| [C9 Adaptar design e revisão visual](implementacao/03-codex.md#c9) | pendente | — |
+| [C10 Executar e retomar planos nos dois sentidos](implementacao/03-codex.md#c10) | pendente | — |
+| [C11 Validar plataformas, instalação e reversão](implementacao/03-codex.md#c11) | pendente | — |
+| [C12 Consolidar matriz de suporte e distribuição](implementacao/03-codex.md#c12) | pendente | — |
+
+## Decisões e limites
+
+- **Ordem proposta** — corrigir o Claude, preparar o núcleo e integrar o Codex CLI local. As versões sugeridas `0.10.17+`, `0.11.0`, `0.12.0` experimental e `1.0.0` estável são marcos possíveis. Nenhuma versão nova foi reservada, criada ou publicada.
+- **Arquitetura proposta** — mesma configuração `.claude/kit.json` e mesmo formato dos artefatos. Manter `kit@claude-kit` e gerar `kit@stack-kit` para Codex. Confirmar as decisões de distribuição antes de C1. O `ts-lsp` continua no Claude até haver integração comprovada no outro cliente.
+- **Riscos em aberto** — C5 deve impedir liberação indevida de `ask`. C6 deve inspecionar `apply_patch` inteiro. B4 deve impedir perda da base entre sessões. A instalação isolada do pacote atual não atende a esses critérios.
+- **Fora da trilha obrigatória** — submissão ao diretório oficial da Anthropic, escolha de licença e ícones, publicação externa e expansão para outros clientes. Reabrir com escopo próprio se solicitado.
+
+## Validação comum
+
+Ler [CONTRIBUTING.md](../CONTRIBUTING.md#testes). Rodar na raiz, em Bash ou Git Bash. Para mudanças só de texto, usar `bash tests/run-tests.sh --changed`. Alterações em scripts ou hooks exigem a suíte completa com `bash tests/run-tests.sh` e `bash -n` em cada shell alterado. Não editar `tests/run-tests.sh` durante a execução. Para mudanças em skills, agentes e manifestos, incluir a validação estrita descrita em [A8](implementacao/01-claude-code.md#a8).
+
+Registrar a versão do cliente, sistema, shell e diferença entre scripts do checkout e plugin instalado em cache. Testes ao vivo usam sessões reais e podem gerar custo. Seguir a autorização da sessão e distinguir o que foi simulado. Não substituir revisão independente ausente por aprovação própria. Para arquivos públicos, omitir caminhos pessoais, e-mails, credenciais e dados de projetos consumidores.
+
+## Histórico
+
+Adicionar registros em ordem cronológica. Incrementar o último ID e usá-lo como título de nível 3 para criar um link estável, com data e item na primeira linha. Preservar as entradas antigas.
+
+### S01
+
+**30/12/2026 · 0.1 · Análise inicial** — Base `3ee41d4`, Windows, Claude Code 2.1.357 e Codex CLI 0.180.0.
+
+- **Entregue** — [Plano técnico](plano-claude-code-codex.md), inventário de 232 arquivos, testes de catálogo em perfil temporário e reprodução de três problemas com entradas simuladas e estado local.
+- **Evidência** — validação estrita dos três alvos aprovada. O YAML de `setup` falhou no PyYAML. `--changed` teve 30 sucessos e uma falha por restrição de `Get-CimInstance` na sandbox. A repetição fora dela passou nas 31 checagens. [Tabela de resultados](plano-claude-code-codex.md#evidência-da-análise).
+- **Faltou** — implementar correções, rodar a suíte completa e provar o funcionamento com os dois clientes reais. Sem commit ou publicação.
+
+### S02
+
+**30/12/2026 · 0.2 · Organização das próximas sessões** — Mesma base de S01.
+
+- **Entregue** — este painel, roteiros 01 a 03, entrada para o Codex em [AGENTS.md](../AGENTS.md), ponteiro no `CLAUDE.md` local e conexões no plano técnico e em `CONTRIBUTING.md`. Em outro clone, consultar o painel diretamente se o arquivo local não existir.
+- **Evidência** — Windows com Git Bash, `bash tests/run-tests.sh --changed` fora da sandbox, 31 passaram e 0 falharam. `git diff --check` sem erros. Conferência dos 213 links locais e da correspondência dos 26 itens com os roteiros. O teste A1 reproduziu o erro original. Com a descrição entre aspas apenas em memória, os 21 cabeçalhos passaram. A correção ainda precisa ser gravada em A1.
+- **Decisão** — separar o estado atual do histórico e das instruções técnicas. O código dos plugins ficou intacto. As reproduções de S01 não contam como implementação.
+- **Próximo passo** — A1, começando pelo teste do YAML original. Nenhum commit ou publicação.
+
+### S03
+
+**30/12/2026 · B7 · Planejamento** — Codex, Windows, `main` em `3ee41d4`. Por solicitação do usuário, incluímos [B7](implementacao/02-nucleo.md#b7) no quadro e no roteiro da fase 2. A revisão de um plano mostrou que verificações de estado e de links podiam aprovar dados inválidos.
+
+- **Escopo** — apenas `docs/andamento.md` e `docs/implementacao/02-nucleo.md`. B7 continua pendente, sem alteração de regras, agentes ou testes nesta sessão.
+- **Evidência** — `bash tests/run-tests.sh --changed` em Git Bash, em cópia temporária de `3ee41d4` com a documentação local e sem as alterações de código de A1. Passaram 31 checagens, sem falhas. Conferidos os 86 links locais dos dois documentos, a sequência B1 a B7 e os sete subitens de B7.
+- **Próximo passo** — preservar a ordem do quadro. Retomar B7 após B6 e levar a comparação com o Codex para C4 e C10. Sem bloqueio documental, commit ou publicação.
+
+### S04
+
+**30/12/2026 · A1 · Metadados da skill setup** — Estado `feito`. Base `main` em `3ee41d4`, Windows com Git Bash, Claude Code 2.1.357, Python 3.13.4 e PyYAML 6.0.3.
+
+- **Entregue** — descrição entre aspas em [setup/SKILL.md](../plugins/kit/skills/setup/SKILL.md#L3), com o mesmo texto e as demais linhas intactas. Checagem nova em `g_estaticas` de [run-tests.sh](../tests/run-tests.sh#L3081), que acusa valor de cabeçalho sem aspas com `: `, ` #` ou `:` no fim em skills e agentes dos dois plugins. Usa só awk, sem dependência nova na CI, e não substitui um analisador YAML completo. As âncoras para `run-tests.sh` nos documentos foram ajustadas às novas linhas.
+- **Evidência** — o teste do roteiro falhou antes da edição com `mapping values are not allowed here` e passou depois nas 11 skills e nos 10 agentes. `claude plugin validate plugins/kit --strict --json` sem erros nem avisos. A checagem nova falha com os arquivos de `HEAD` e passa com os atuais. `--changed`, antes de alterar o runner, teve 31 sucessos e 0 falhas.
+- **Suíte completa** — 1226 passaram e 1 falhou em 885 s. A falha foi `fork: Resource temporarily unavailable` em um caso de `guard-bash.sh` (script baixado e executado com `sudo`). O grupo `guard-bash.sh`, repetido sozinho, passou nos 402 casos, inclusive nesse. A suíte inteira não foi repetida. Dois casos de symlink foram pulados por falta de suporte no sistema.
+- **Faltou** — invocação real de `/kit:setup`, prevista em A8. Linux e macOS não foram testados. O `CHANGELOG` fica para a entrega da fase. O validador também aponta licença e ícone ausentes para o diretório oficial, fora da trilha obrigatória. Sem revisão independente, commit ou publicação.
+- **Próximo passo** — A2, removendo só as regras `Write(caminho)` redundantes de `map` e `drift` e trocando o teste literal por verificação de escopo.
+
+### S05
+
+**30/12/2026 · A2 · Permissões por caminho em map e drift** — Estado `feito`. Base `main` em `3ee41d4` com A1 sem commit, Windows com Git Bash, Claude Code 2.1.357. Sessões reais autorizadas pelo usuário.
+
+- **Entregue** — removidas as seis regras `Write(caminho)` de [map](../plugins/kit/skills/map/SKILL.md#L6) e a de [drift](../plugins/kit/skills/drift/SKILL.md#L6), com todas as `Edit(caminho)` mantidas. A asserção literal virou uma [verificação de escopo](../tests/run-tests.sh#L3131) em todas as skills do `kit`: lista exata em `map` e `drift`, nenhuma regra de escrita nas outras. O teste de permissões ganhou 12 casos, com o `allowed-tools` lido das skills reais. `design.md` e `CONTRIBUTING.md` atualizados.
+- **Asserções locais** — suíte completa com 1228 sucessos e 0 falhas em 770 s. A verificação de escopo acusou as cinco alterações de prova (regra a menos, regra ampla, `Write` sem caminho, `Write(caminho)` e `Edit` em outra skill) e os arquivos de `HEAD`. Depois da suíte só mudaram os dois scripts de teste ao vivo e documentos.
+- **Ensaios reais** — `run-permissions-live-test.sh` em modo padrão com Haiku, 19 de 19. `Write` e `Edit` liberados em `docs/codemap*.md`, na raiz e em repositório filho, e em `DRIFT.md`. Destinos alheios negados. O mesmo teste com os arquivos de `HEAD` deu resultado igual, logo as regras removidas não tinham efeito. `run-drift-live-test.sh`, 11 de 11.
+- **Falhas no caminho** — as primeiras execuções acusaram 12 casos de permissão e 1 de drift por defeito dos verificadores (conversão de caminho do Git Bash, caminho relativo e barra invertida). Corrigidos e repetidos do início ao fim.
+- **Limite** — `.claude/rules/map-*.md` e `kit-codemap*.md` seguem pedindo confirmação, porque `.claude/` é caminho protegido do Claude Code. O ensaio prova o pedido, com e sem as duplicatas, e não a gravação depois de confirmada. O `/kit:map` completo não foi executado e fica para A8. As regras `Edit` desses destinos foram mantidas, como pede o roteiro. Linux e macOS não testados. Sem revisão independente, commit ou publicação.
+- **Próximo passo** — A3, a partir da decisão sobre cobrir PowerShell no grupo de push.
+
+### S06
+
+**30/12/2026 · A3 · Confirmação de push em Bash e PowerShell** — Estado `feito`. Base `main` em `3ee41d4` com A1 e A2 sem commit, Windows com Git Bash, Claude Code 2.1.357. Escopo e sessões reais autorizados pelo usuário.
+
+- **Descoberta** — a [documentação](https://code.claude.com/docs/en/tools-reference) diz que, no Windows com Git Bash, um deny de Bash desliga a ferramenta PowerShell e uma regra `PowerShell(...)` com escopo a mantém ligada. Medido pela lista de ferramentas do início da sessão, sem chamada a modelo: `deny` de `Bash(wget *)` deixa só o Bash; somar `ask` de `PowerShell(git push *)` traz o PowerShell de volta; `deny` de `PowerShell` inteiro vence.
+- **Decisão do usuário** — cobrir pelo guarda, e não por regra no settings. Vale para projeto já configurado, sem mudar o settings dele.
+- **Entregue** — com `push` em `permissions.groups`, o `guard-pwsh.sh` pede confirmação em `git push` que não foi negado, e nega em `bypassPermissions`. A lógica fica em [guard-bash.sh](../plugins/kit/scripts/guard-bash.sh), e a leitura do grupo `segredos` passou a usar a mesma função. `kit.json` ilegível conta como grupo ligado. O grupo continua gravando só `Bash(git push *)`. Descrição do grupo e documentação atualizadas.
+- **Testes locais** — 19 casos novos em `guard-pwsh.json`, 10 deles falhando antes da mudança, e dois casos no grupo `setup` (sem regra `PowerShell(...)`; reparo idempotente que preserva `allow`, `ask` e `deny`). Suíte completa com 1243 sucessos e 1 falha em 930 s, por `fork: Resource temporarily unavailable` em `tee ${DIR}/.env`. O grupo `guard-bash.sh`, repetido sozinho, passou nos 402 casos, inclusive nesse. Depois, `--changed` com o código final, que inclui os grupos de guarda e do kit, passou nas 1249 checagens, sem falhas, em 793 s. Validação estrita do plugin aprovada.
+- **Ensaio real** — `run-guards-live-test.sh`, 11 de 11, quatro deles novos, com remoto local descartável. Com o grupo, o push não chegou ao remoto nas duas ferramentas, e no PowerShell a saída traz o motivo do guarda. Sem o grupo, chegou nas duas. No `-p` o pedido vira negação; a pergunta na tela de uma sessão interativa não foi observada.
+- **Limite** — `Git push` com maiúscula e alias do git escapam do guarda. No Bash vale só o texto da regra, então `git -C <pasta> push` pode não casar com ela; não foi testado e ficou fora do escopo escolhido. Em `bypassPermissions`, a regra `ask` do Bash pode passar direto, como o README avisa. Linux e macOS não testados. `CHANGELOG` fica para a entrega da fase. Sem revisão independente, commit ou publicação.
+- **Próximo passo** — A4, pelo `allowed-tools` de `execute`.
+
+### S07
+
+**30/12/2026 · A4 · Pré-aprovações de execute e init** — Estado `feito`. Base `main` em `3ee41d4` com A1 a A3 sem commit, Windows com Git Bash, Claude Code 2.1.357. Retirada das instalações e sessões reais autorizadas pelo usuário.
+
+- **Descoberta** — medido em sessões reais com o cabeçalho antigo do `execute`: `Bash(git branch *)` criou branch, e `Bash(git -C * diff *)` também, por `git -C . branch diff HEAD`, porque o `*` casa qualquer texto. `git branch --show-current` e `git diff` simples passam sem regra nenhuma; `git -C <repo> diff` não. A liberação da skill chega aos subagents que ela chama.
+- **Entregue** — o [execute](../plugins/kit/skills/execute/SKILL.md#L6) libera só `git branch --show-current` e perdeu a regra `git -C`. O diff das waves sai pelo modo novo `diff` de [wave-base.sh](../plugins/kit/scripts/wave-base.sh), que só aceita hash ou `HEAD` e, no fim, `--name-only`. O `code-reviewer` foi avisado de que pode rodar esse comando. O [init](../plugins/kit/skills/init/SKILL.md#L6) perdeu as nove instalações globais: depois do "sim", o Claude Code pede a confirmação dele em cada uma, e a negada vira aviso.
+- **Testes locais** — suíte completa, 1251 sucessos e 0 falhas em 821 s. Novos: modo `diff` e checagem estática de instalação e de git que altera o repositório em `allowed-tools`, que acusou os dois arquivos de `HEAD`. Validação estrita do plugin aprovada. Durante a suíte só mudaram uma aspa no texto do `code-reviewer` e âncoras de documentos.
+- **Ensaio real** — `run-permissions-live-test.sh`, 34 de 34, 15 deles novos, incluindo leitura do plugin com e sem a permissão. O `execute` carrega sem commits e não cria branch. Com o cabeçalho do `init`, `npm install -g` e `go install` são negados; o controle com permissão mostra que o simulado é o que roda. O `/kit:init` com resposta "Cancelar", mesmo com Bash e escrita liberados, mostrou a proposta com o `gopls` e não gravou nem instalou nada. A primeira execução teve 2 falhas dos verificadores, corrigidas antes da repetição completa.
+- **Limite** — o `/kit:execute` completo com revisores usando o `wave-base.sh diff` não foi executado; fica para A8 (`run-execute-live-test.sh`). O cancelamento foi por resposta no prompt, não pela tela. O init ainda pré-aprova `git init` e `merge-json.sh`, que gravam; só o texto da skill os segura antes do "sim". `git diff *` continua no `execute` e aceita `--output`, que grava arquivo. Linux e macOS não testados. `CHANGELOG` fica para a entrega da fase. Sem revisão independente, commit ou publicação.
+- **Próximo passo** — A5, pelo inventário dos comandos injetados.
+
+### S08
+
+**30/12/2026 · A5 · Comandos injetados e versão mínima** — Estado `feito`. Base `main` em `3ee41d4` com A1 a A4 sem commit, Windows com Git Bash, Claude Code 2.1.357.
+
+- **Inventário** — os 12 usos previstos, em `init` (4), `map` (2), `execute` (2), `fix` (2) e `hunt` (2), todos consultas ao git. Nenhum foi alterado.
+- **Entregue** — checagem em `g_estaticas` de [run-tests.sh](../tests/run-tests.sh), que roda na CI das três plataformas: lista exata, com o texto de cada comando, nas formas `` !`...` `` e bloco ` ```! `, em qualquer `.md` dos plugins. README, `reference.md` e `design.md` passam a dizer que `PreToolUse` não cobre comando injetado.
+- **Decisão técnica** — mínimo mantido em 2.1.295 e `PreSkillShellCommand` não registrado. A [documentação](https://code.claude.com/docs/en/hooks#preskillshellcommand) exige 2.1.332, trata `ask` como negação e aceita `onFailure`. O hook só acrescentaria inspeção de skills de terceiros, ao custo de cerca de 225 ms por comando (média de 10 execuções de `guard-bash.sh`) e do mínimo mais alto. Motivos em [design.md](design.md). Diagnóstico, hooks e changelog não mudam.
+- **Evidência** — grupo de checagens estáticas em cópia temporária sem Git, 36 sucessos e 0 falhas. A contraprova da própria suíte detecta comando desconhecido em linha, no meio da linha, em bloco e em arquivo auxiliar. A suíte completa não foi repetida: desde a de S07 só mudaram essa checagem e documentos.
+- **Limite** — a checagem é mais larga que o Claude Code (acusa também `!` colado em outro caractere, que ele não executa). O carregamento real de `fix`, `hunt` e `map` não foi repetido; `run-skills-live-test.sh` fica para A8. Efeito do evento desconhecido em `hooks.json` de plugin, em versão antiga, não está documentado nem foi testado. CI ainda não rodou com a mudança. Sem revisão independente, commit ou publicação.
+- **Próximo passo** — A6, pelos hooks de `PostToolUse`.
+
+## O que registrar ao final de cada sessão
+
+| Campo | Informação suficiente para retomar |
+| --- | --- |
+| Identificação | ID da sessão, data, item, estado, cliente, branch e revisão inicial. |
+| Entrega parcial ou final | Mudanças observáveis e caminhos dos arquivos editados, inclusive novos e não rastreados. |
+| Evidência | Comandos efetivamente executados, contagens, falhas, testes omitidos e motivo. Se algo segue rodando, indicar como localizar a saída. |
+| Revisão e decisões | Achados resolvidos e pendentes, decisões tomadas, responsável por decisão externa e impacto na próxima fase. |
+| Git e entrega | Distinguir alterações locais, commit com hash, versão, tag e publicação, quando existirem. |
+| Continuação | Primeira ação concreta, caminho, resultado esperado e condição para remover eventual bloqueio. Atualizar também o topo e a linha do item no quadro. |
