@@ -762,6 +762,17 @@ if [ -z "$FILTER" ] || [[ "wave-base" == *"$FILTER"* ]]; then
   if [ "$wdiff" = "$(printf 'M\ta.txt A\tn.txt')" ]; then ok "wave-base: diff da wave tem alterado e novo, sem ignorado nem o que já existia"; else ko "wave-base: diff da wave tem alterado e novo, sem ignorado nem o que já existia" "$wdiff"; fi
   if [ "$(git -C "$WB" diff --cached --name-only | tr -d '\r')" = "s.txt" ]; then ok "wave-base: index do usuário intacto"; else ko "wave-base: index do usuário intacto" "$(git -C "$WB" diff --cached --name-only | tr '\n' ' ')"; fi
   if [ "$(git -C "$WB" rev-list --count HEAD | tr -d '\r')" = "1" ]; then ok "wave-base: nenhum commit criado"; else ko "wave-base: nenhum commit criado" ""; fi
+  # Modo diff: mesmo resultado do git, e nada que nao seja hash ou HEAD chega ao git.
+  wd_bad=""
+  [ "$("$TBASH" "$WS" diff "$WB" "$base" "$now" --name-only 2>/dev/null | tr -d '\r' | paste -sd' ' -)" = "a.txt n.txt" ] || wd_bad+="name-only "
+  "$TBASH" "$WS" diff "$WB" "$base" "$now" 2>/dev/null | grep -qxF '+novo' || wd_bad+="conteudo "
+  [ "$("$TBASH" "$WS" diff "$WB" HEAD "$now" --name-only 2>/dev/null | tr -d '\r' | paste -sd' ' -)" = "a.txt n.txt s.txt" ] || wd_bad+="HEAD "
+  ! "$TBASH" "$WS" diff "$WB" "--output=$WB/saiu.txt" "$now" >/dev/null 2>&1 || wd_bad+="opcao-na-base "
+  ! "$TBASH" "$WS" diff "$WB" "$base" "$now" "--output=$WB/saiu.txt" >/dev/null 2>&1 || wd_bad+="opcao-no-fim "
+  ! "$TBASH" "$WS" diff "$WB" "$base" "" >/dev/null 2>&1 || wd_bad+="vazio "
+  ! "$TBASH" "$WS" diff "$WB" "$base" >/dev/null 2>&1 || wd_bad+="falta-argumento "
+  [ ! -e "$WB/saiu.txt" ] || wd_bad+="gravou "
+  if [ -z "$wd_bad" ]; then ok "wave-base diff: igual ao git, só aceita hash ou HEAD"; else ko "wave-base diff: igual ao git, só aceita hash ou HEAD" "$wd_bad"; fi
   if ! "$TBASH" "$WS" "$(mktemp -d "$TMP_ALL/nogit.XXXXXX")" >/dev/null 2>&1; then ok "wave-base: fora de repo git sai com erro"; else ko "wave-base: fora de repo git sai com erro" ""; fi
 fi
 }
@@ -1038,6 +1049,21 @@ if [ -z "$FILTER" ] || [[ "setup" == *"$FILTER"* ]]; then
   if jq -e '(has("sandbox") | not) and .permissions.deny == ["PowerShell"]' "$PP/w.json" >/dev/null 2>&1 && grep -qF 'fora: sandbox' <<<"$out"; then
     ok "setup permissions: grupo fora da plataforma não entra e vira linha fora:"
   else ko "setup permissions: grupo fora da plataforma não entra e vira linha fora:" "$out, $(cat "$PP/w.json" 2>&1)"; fi
+  # push: nunca grava regra PowerShell(...), que religa a ferramenta desligada por um deny de Bash.
+  run_setup "$CS" "$WIN_BIN:$NOCLAUDE_PATH" permissions git-destrutivo,push,curl-wget "$PP/pu.json" >/dev/null 2>&1
+  run_setup "$CS" "$WIN_BIN:$NOCLAUDE_PATH" permissions push,powershell "$PP/pw.json" >/dev/null 2>&1
+  if jq -e '.permissions.ask == ["Bash(git push *)"] and ([.permissions[][] | select(startswith("PowerShell"))] == [])' "$PP/pu.json" >/dev/null 2>&1 &&
+    jq -e '.permissions.ask == ["Bash(git push *)"] and .permissions.deny == ["PowerShell"]' "$PP/pw.json" >/dev/null 2>&1; then
+    ok "setup permissions: grupo push sem regra PowerShell(...); com o grupo powershell, a ferramenta segue negada"
+  else ko "setup permissions: grupo push sem regra PowerShell(...); com o grupo powershell, a ferramenta segue negada" "$(jq -c . "$PP/pu.json" "$PP/pw.json" 2>&1)"; fi
+  printf '%s\n' '{"permissions":{"allow":["Bash(git push origin *)"],"ask":["Bash(npm publish *)"],"deny":["PowerShell"]}}' >"$PP/me.json"
+  printf '%s\n' '{"permissions":{"groups":["push"]}}' >"$PP/kitp.json"
+  run_setup "$CS" "$WIN_BIN:$NOCLAUDE_PATH" permissions --kit "$PP/kitp.json" "$PP/rp.json" >/dev/null 2>&1
+  "$TBASH" "$SCRIPTS/merge-json.sh" --apply "$PP/me.json" "$PP/rp.json" >/dev/null 2>&1
+  out="$("$TBASH" "$SCRIPTS/merge-json.sh" --apply "$PP/me.json" "$PP/rp.json" 2>&1)"
+  if grep -qF 'sem mudança:' <<<"$out" && jq -e '.permissions == {"allow":["Bash(git push origin *)"],"ask":["Bash(npm publish *)","Bash(git push *)"],"deny":["PowerShell"]}' "$PP/me.json" >/dev/null 2>&1; then
+    ok "setup permissions --kit: reparo do grupo push mantém allow, ask e deny existentes e não repete"
+  else ko "setup permissions --kit: reparo do grupo push mantém allow, ask e deny existentes e não repete" "$out, $(jq -c . "$PP/me.json")"; fi
   run_setup "$CS" "$LINUX_BIN:$NOCLAUDE_PATH" permissions sandbox "$PP/s.json" >/dev/null 2>&1
   if jq -e '.sandbox.enabled == true and .sandbox.failIfUnavailable == true and (.permissions.ask | index("Bash(dangerouslyDisableSandbox:true)") != null)' "$PP/s.json" >/dev/null 2>&1; then
     ok "setup permissions: grupo sandbox liga o sandbox com failIfUnavailable e o ask de rodar fora"
@@ -3052,6 +3078,21 @@ if [ -z "$FILTER" ]; then
   if [ -z "$ph_bad" ]; then ok "skills e template do CLAUDE.md: nenhum placeholder em comando para o usuário"
   else ko "skills e template do CLAUDE.md: nenhum placeholder em comando para o usuário" "sem a regra: $ph_bad"; fi
 
+  # Cabecalho em YAML valido: valor sem aspas nao pode ter ": ", " #" nem terminar em ":".
+  # O claude plugin validate aceita esse erro; analisadores YAML estritos recusam o arquivo.
+  yaml_bad="$(for f in "$REPO"/plugins/*/skills/*/SKILL.md "$REPO"/plugins/*/agents/*.md; do
+    [ -f "$f" ] || continue
+    tr -d '\r' <"$f" | awk -v f="${f#"$REPO"/}" '
+      NR == 1 { if ($0 != "---") { print f ": sem cabecalho"; exit } next }
+      $0 == "---" { exit }
+      /^[A-Za-z_-]+:[ ]/ {
+        v = $0; sub(/^[A-Za-z_-]+:[ ]+/, "", v)
+        if (v !~ /^["\047>|[{]/ && (v ~ /:[ ]/ || v ~ /:$/ || v ~ /[ ]#/)) print f ":" NR ": " substr($0, 1, 60)
+      }'
+  done)"
+  if [ -z "$yaml_bad" ]; then ok "skills e agents: cabeçalho sem valor YAML que precisa de aspas"
+  else ko "skills e agents: cabeçalho sem valor YAML que precisa de aspas" "$yaml_bad"; fi
+
   # O kit nunca escreve no settings do usuario: nada de propose/apply, escopo ou --prefer.
   usr_bad="$(grep -rnE 'setup\.sh"? (propose|apply)|user-settings\.json|--prefer|Só nos projetos que o habilitam|settings\.kit-proposta' \
     "$REPO/README.md" "$REPO/CONTRIBUTING.md" "$REPO/docs" "$REPO/plugins/kit" || true)"
@@ -3085,6 +3126,83 @@ if [ -z "$FILTER" ]; then
   if [ -z "$size_bad" ]; then ok "spec e plano grandes: limites, pergunta única de quebra, M8 e README"
   else ko "spec e plano grandes: limites, pergunta única de quebra, M8 e README" "$size_bad"; fi
 
+  # Escrita pre-aprovada: so map e drift, cada uma com a lista exata. Edit(caminho) cobre criar e editar;
+  # Write(caminho) nao tem efeito. Regra a menos, a mais ou sem caminho muda a lista e falha.
+  wr_rules() {
+    tr -d '\r' <"$1" | awk 'NR > 1 && $0 == "---" { exit } /^allowed-tools:/' |
+      grep -oE '(^|[ ,])(Edit|Write|MultiEdit|NotebookEdit)(\([^)]*\))?' | tr -d ' ,' | LC_ALL=C sort
+  }
+  wr_bad=""
+  for f in "$REPO"/plugins/kit/skills/*/SKILL.md; do
+    s="$(basename "$(dirname "$f")")"
+    case "$s" in
+      map) want="$(for p in docs/codemap .claude/rules/map- .claude/rules/kit-codemap; do printf 'Edit(%s*.md)\nEdit(**/%s*.md)\n' "$p" "$p"; done | LC_ALL=C sort)" ;;
+      drift) want='Edit(docs/specs/DRIFT.md)' ;;
+      *) want="" ;;
+    esac
+    got="$(wr_rules "$f")"
+    [ "$got" = "$want" ] || wr_bad+="$s: $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$got") | grep '^[<>]' | tr '\n' ' ')"
+  done
+  if [ -z "$wr_bad" ]; then ok "allowed-tools: escrita pré-aprovada só nos arquivos do map e do drift"
+  else ko "allowed-tools: escrita pré-aprovada só nos arquivos do map e do drift" "< falta, > sobra: $wr_bad"; fi
+
+  # Pre-aprovacao vale desde o inicio da skill: nada de instalacao, nem git com curinga antes do
+  # subcomando ou em subcomando que altera o repositorio.
+  pre_bad=""
+  for f in "$REPO"/plugins/kit/skills/*/SKILL.md; do
+    hit="$(tr -d '\r' <"$f" | awk 'NR > 1 && $0 == "---" { exit } /^allowed-tools:/' | grep -oE 'Bash\([^)]*\)' |
+      grep -E '\((npm|npx|pip|go|rustup|cargo|dotnet|gem|brew|winget|sudo|apt)[ )]|\(git (-[^ ]+ )*\*|\(git -C|\(git (branch|push|commit|checkout|switch|restore|reset|clean|stash|tag|merge|rebase)( .*)?\*\)' | paste -sd' ' -)"
+    [ -z "$hit" ] || pre_bad+="$(basename "$(dirname "$f")"): $hit "
+  done
+  tr -d '\r' <"$REPO/plugins/kit/skills/execute/SKILL.md" | grep -q '^allowed-tools:.* Bash(git branch --show-current) ' || pre_bad+="execute: consulta de branch "
+  ! grep -qF 'git -C <repo> diff' "$REPO/plugins/kit/skills/execute/SKILL.md" || pre_bad+="execute: git -C <repo> diff "
+  if [ -z "$pre_bad" ]; then ok "allowed-tools: sem instalação nem git que altera o repositório"
+  else ko "allowed-tools: sem instalação nem git que altera o repositório" "$pre_bad"; fi
+
+  # Comando injetado (!`cmd` ou bloco ```!) roda ao carregar a skill, antes do modelo, e nao passa pelos
+  # guardas de PreToolUse: so entram as consultas desta lista, com o texto exato.
+  # Uso: inj_list <pasta plugins>: "<skill ou arquivo>: <comando>" por comando injetado, na ordem do arquivo.
+  inj_list() {
+    find "$1" -type f -name '*.md' | LC_ALL=C sort | while IFS= read -r f; do
+      tr -d '\r' <"$f" | awk -v f="${f#"$1"/}" '
+        BEGIN { sub(/^kit\/skills\//, "", f); sub(/\/SKILL\.md$/, "", f) }
+        bloco { if ($0 ~ /^[ \t]*(```+|~~~+)[ \t]*$/) bloco = 0; else print f ": " $0; next }
+        /^[ \t]*(```+|~~~+)[ \t]*!/ { print f ": bloco"; bloco = 1; next }
+        { s = $0
+          while ((i = index(s, "!`")) > 0) {
+            s = substr(s, i + 2); j = index(s, "`")
+            if (j == 0) { print f ": " s; break }
+            print f ": " substr(s, 1, j - 1); s = substr(s, j + 1)
+          } }'
+    done
+  }
+  inj_want="$(cat <<'EOF'
+execute: git status --short 2>/dev/null || echo "(não é repo git)"
+execute: git branch --show-current 2>/dev/null || echo "(não é repo git)"
+fix: git status --short 2>/dev/null || echo "(não é repo git)"
+fix: git log --oneline -5 2>/dev/null || echo "(sem commits)"
+hunt: git status --short 2>/dev/null || echo "(não é repo git)"
+hunt: git log --oneline -10 2>/dev/null || echo "(sem commits)"
+init: git rev-parse --show-toplevel 2>/dev/null || echo "(não é repo git)"
+init: git ls-files -co --exclude-standard -- .claude CLAUDE.md .mcp.json 2>/dev/null || echo "(não é repo git)"
+init: git ls-files -oi --exclude-standard -- .claude CLAUDE.md .mcp.json 2>/dev/null || echo "(não é repo git)"
+init: git ls-files "*.sln" "*.csproj" "*.fsproj" "package.json" "pyproject.toml" "requirements*.txt" "setup.py" "go.mod" "Cargo.toml" "pom.xml" "build.gradle" "build.gradle.kts" "Gemfile" "composer.json" "mix.exs" "deno.json" "CMakeLists.txt" "CMakePresets.json" "*/CMakePresets.json" "vcpkg.json" "*/vcpkg.json" 2>/dev/null || echo "(não é repo git)"
+map: git rev-parse --show-toplevel 2>/dev/null || echo "(não é repo git)"
+map: git log -1 --format=%H 2>/dev/null || echo "(sem commits)"
+EOF
+)"
+  inj_got="$(inj_list "$REPO/plugins")"
+  if [ "$inj_got" = "$inj_want" ]; then ok "skills: só as 12 consultas conhecidas rodam no carregamento"
+  else ko "skills: só as 12 consultas conhecidas rodam no carregamento" "< falta, > sobra: $(diff <(printf '%s\n' "$inj_want") <(printf '%s\n' "$inj_got") | grep '^[<>]' | tr '\n' ' ')"; fi
+  # Contraprova: consulta nova, em bloco, no meio da linha e em arquivo auxiliar aparecem na lista.
+  INJ="$TMP_ALL/inj"
+  mkdir -p "$INJ/kit/skills/x"
+  printf '%s\n' '---' 'name: x' '---' '!`git status --short`' 'Branch: !`git tag nova` e !`date`' '```!' 'uname -a' '```' 'texto `normal`!' >"$INJ/kit/skills/x/SKILL.md"
+  printf '%s\n' '!`hostname`' >"$INJ/kit/skills/x/extra.md"
+  inj_probe="$(inj_list "$INJ" | paste -sd'|' -)"
+  if [ "$inj_probe" = 'x: git status --short|x: git tag nova|x: date|x: bloco|x: uname -a|x/extra.md: hostname' ]; then ok "skills: consulta desconhecida no carregamento é detectada"
+  else ko "skills: consulta desconhecida no carregamento é detectada" "$inj_probe"; fi
+
   # Revisor de SPEC e drift: ids fixos, veredito na ultima linha, somente leitura e chamados pelas skills.
   SR="$REPO/plugins/kit/agents/spec-reviewer.md"
   DC="$REPO/plugins/kit/agents/drift-checker.md"
@@ -3100,7 +3218,7 @@ if [ -z "$FILTER" ]; then
   grep -qF 'kit:spec-reviewer' "$REPO/plugins/kit/skills/epic/SKILL.md" || sd_bad+="epic:revisão "
   DRIFT_MD="$REPO/plugins/kit/skills/drift/SKILL.md"
   grep -qF 'kit:drift-checker' "$DRIFT_MD" && grep -qF 'disable-model-invocation: true' "$DRIFT_MD" && grep -qF 'nenhuma caixa `- [ ]`' "$DRIFT_MD" || sd_bad+="drift:skill "
-  tr -d '\r' <"$DRIFT_MD" | grep -qF 'allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/**) Bash(git rev-parse *) Edit(docs/specs/DRIFT.md) Write(docs/specs/DRIFT.md)' || sd_bad+="drift:allowed-tools "
+  tr -d '\r' <"$DRIFT_MD" | grep -qF 'allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/**) Bash(git rev-parse *) ' || sd_bad+="drift:allowed-tools "
   for a in spec-reviewer drift-checker; do
     grep -qF "$a" "$REPO/plugins/kit/skills/init/adopt.md" || sd_bad+="adopt:$a "
     grep -qF "$a" "$REPO/CONTRIBUTING.md" || sd_bad+="CONTRIBUTING:$a "

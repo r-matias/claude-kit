@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Confere se a máquina está pronta para o kit. Verifica Claude Code mínimo, git, bash, jq, bwrap e socat no Linux/WSL2, a plataforma e o sandbox. Só verifica: não grava nada e nunca toca no ~/.claude/settings.json.
+description: "Confere se a máquina está pronta para o kit. Verifica Claude Code mínimo, git, bash, jq, bwrap e socat no Linux/WSL2, a plataforma e o sandbox. Só verifica: não grava nada e nunca toca no ~/.claude/settings.json."
 disable-model-invocation: true
 allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh" check) Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh" status)
 ---

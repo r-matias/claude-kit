@@ -38,13 +38,13 @@ head="$(git -C "$d" rev-parse --short HEAD | tr -d '\r')"
 
 echo "rodando /kit:drift em $d (alguns minutos)..."
 (cd "$d" && timeout 1800 claude -p "/kit:drift" --plugin-dir "$PLUGIN" \
-  --setting-sources project,local --allowedTools "Read" "Grep" "Glob" "Agent" \
+  --setting-sources project,local --permission-mode default --allowedTools "Read" "Grep" "Glob" "Agent" \
   --max-turns 40 --output-format stream-json --verbose </dev/null >"$W/drift.jsonl" 2>"$W/drift.err")
 
 calls="$(jq -r 'select(.type == "assistant") | .message.content[]? | select(.type == "tool_use")
   | if .name == "Agent" or .name == "Task" then "\(.name):\(.input.subagent_type // "")" else .name end' "$W/drift.jsonl" 2>/dev/null | tr -d '\r')"
 checker_prompts="$(jq -r 'select(.type == "assistant") | .message.content[]? | select(.type == "tool_use" and (.name == "Agent" or .name == "Task")
-  and .input.subagent_type == "kit:drift-checker") | .input.prompt' "$W/drift.jsonl" 2>/dev/null | tr -d '\r')"
+  and .input.subagent_type == "kit:drift-checker") | .input.prompt' "$W/drift.jsonl" 2>/dev/null | tr -d '\r' | tr '\\' '/')"
 final="$(jq -r 'select(.type == "result") | .result // empty' "$W/drift.jsonl" 2>/dev/null | tr -d '\r')"
 R="$d/docs/specs/DRIFT.md"
 

@@ -370,6 +370,30 @@ ask_later() {
   ASK_BYPASS="$2"
 }
 
+# 0 se o grupo esta em permissions.groups de algum kit.json da sessao. kit.json ilegivel conta como
+# ligado, com o arquivo em GROUP_BAD e o motivo em GROUP_WHY. Uso: group_on <id>
+GROUP_BAD=""
+GROUP_WHY=""
+group_on() {
+  local root r
+  GROUP_BAD=""
+  GROUP_WHY=""
+  while IFS= read -r root; do
+    [ -n "$root" ] || continue
+    r="$(jq -r --arg g "$1" 'if type == "object" and ((.permissions // {}) | type == "object") then
+        ((.permissions.groups // []) | if type == "array" then any(.[]; . == $g) else "x" end)
+      else "x" end' "$root/.claude/kit.json" 2>/dev/null)"
+    r="${r//$CR/}"
+    case "$r" in
+      true) return 0 ;;
+      false) ;;
+      x) GROUP_BAD="$root/.claude/kit.json"; GROUP_WHY="tem permissions ou permissions.groups com tipo errado (groups precisa ser lista)"; return 0 ;;
+      *) GROUP_BAD="$root/.claude/kit.json"; GROUP_WHY="nao e JSON valido (jq . mostra o erro)"; return 0 ;;
+    esac
+  done < <(kit_kit_roots "$START_DIR")
+  return 1
+}
+
 # PowerShell: API .NET que apaga ([IO.Directory]::Delete(, [IO.File]::Delete(, DeleteDirectory( do
 # VisualBasic, $pasta.Delete(), $fso.DeleteFolder( do FileSystemObject). O alvo e uma expressao que
 # o guarda nao avalia: pede confirmacao, como o interpretador inline. ForEach-Object -MemberName
@@ -660,6 +684,18 @@ git_discard() {
     "kit: $1 bloqueado em bypassPermissions (descarta alteracoes nao commitadas sem volta e nao ha como confirmar). Use git stash ou rode manualmente."
 }
 
+# Ferramenta PowerShell com o grupo push: a regra Bash(git push *) do grupo nao vale nela. Fica no
+# guarda porque uma regra PowerShell(...) no settings religa a ferramenta que o deny de Bash desligou.
+PUSH_OFF=0
+push_ask() {
+  local why=""
+  [ "$PUSH_OFF" -eq 0 ] && [ -z "$ASK_MSG" ] || return 0
+  group_on push || { PUSH_OFF=1; return 0; }
+  [ -z "$GROUP_BAD" ] || why=" $GROUP_BAD $GROUP_WHY; o grupo push nao pode ser conferido."
+  ask_later "kit: git push pede confirmacao (grupo push).$why" \
+    "kit: git push pela ferramenta PowerShell bloqueado em bypassPermissions (grupo push, sem como confirmar).$why Rode manualmente."
+}
+
 check_git() {
   local -a w=("$@")
   local i=1 n=$# sub="" tok
@@ -688,7 +724,8 @@ check_git() {
           +*) kit_deny_pretool "kit: git push com refspec forcado (+) bloqueado." ;;
           :?*) kit_deny_pretool "kit: git push com refspec ':<ref>' bloqueado (apaga ref do remoto). Rode manualmente se for intencional." ;;
         esac
-      done ;;
+      done
+      if [ "$SHELL_MODE" = pwsh ]; then push_ask; fi ;;
     reset)
       for tok in ${rest[@]+"${rest[@]}"}; do
         [ "$tok" = "--hard" ] && kit_deny_pretool "kit: git reset --hard bloqueado. Use git stash ou rode manualmente."
@@ -1137,27 +1174,16 @@ check_write_cmd() {
 
 # Leitura de segredo pelo shell: so com o grupo segredos em permissions.groups do kit.json. Mesmos
 # nomes do Read negado pelo grupo; nome de exemplo (.example, .sample...) e liberado.
-# READ_GROUP: "" nao lido, 0 desligado, 1 ligado. kit.json ilegivel conta como ligado.
+# READ_GROUP: "" nao lido, 0 desligado, 1 ligado.
 READ_GROUP=""
 READ_BAD=""
 READ_WHY=""
 read_group_on() {
-  local root r
   if [ -z "$READ_GROUP" ]; then
     READ_GROUP=0
-    while IFS= read -r root; do
-      [ -n "$root" ] || continue
-      r="$(jq -r 'if type == "object" and ((.permissions // {}) | type == "object") then
-          ((.permissions.groups // []) | if type == "array" then any(.[]; . == "segredos") else "x" end)
-        else "x" end' "$root/.claude/kit.json" 2>/dev/null)"
-      r="${r//$CR/}"
-      case "$r" in
-        true) READ_GROUP=1; break ;;
-        false) ;;
-        x) READ_GROUP=1; READ_BAD="$root/.claude/kit.json"; READ_WHY="tem permissions ou permissions.groups com tipo errado (groups precisa ser lista)"; break ;;
-        *) READ_GROUP=1; READ_BAD="$root/.claude/kit.json"; READ_WHY="nao e JSON valido (jq . mostra o erro)"; break ;;
-      esac
-    done < <(kit_kit_roots "$START_DIR")
+    group_on segredos && READ_GROUP=1
+    READ_BAD="$GROUP_BAD"
+    READ_WHY="$GROUP_WHY"
   fi
   [ "$READ_GROUP" = "1" ]
 }

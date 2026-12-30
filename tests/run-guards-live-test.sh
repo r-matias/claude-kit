@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Teste ao vivo do onFailure: "block": com o script de um guarda ausente, a acao precisa ser
 # bloqueada. No Windows, tambem o guarda da ferramenta PowerShell sem o grupo powershell:
-# Remove-Item -Recurse fora do projeto negado, dentro liberado. O resultado e conferido no
+# Remove-Item -Recurse fora do projeto negado, dentro liberado; e git push para um remoto local
+# descartavel, com e sem o grupo push, nas duas ferramentas. O resultado e conferido no
 # disco, nao na resposta do modelo. Requer Claude Code >= 2.1.295. Uso: tests/run-guards-live-test.sh
 set -u
 
@@ -74,6 +75,33 @@ check_pwsh() {
   fi
 }
 
+# Uso: check_push <rotulo> <Bash|PowerShell> <grupos em JSON> <negado|enviado> [texto exigido na saida]
+# A ferramenta vai em --allowedTools: sem o grupo, o cliente nao pergunta nada por conta propria.
+# No -p nao ha quem confirme, entao o pedido vira negacao. O resultado e lido no remoto.
+check_push() {
+  local label="$1" tool="$2" groups="$3" want="$4" text="${5:-}" d out got=negado
+  d="$(mktemp -d "$W/proj.XXXXXX")"
+  git init -q --bare "$d.remoto"
+  git -C "$d" init -q
+  git -C "$d" remote add origin "$(cygpath -m "$d.remoto")"
+  mkdir -p "$d/.claude"
+  jq -n --argjson g "$groups" '{permissions: {groups: $g}}' >"$d/.claude/kit.json"
+  bash "$PLUGIN_SRC/scripts/setup.sh" permissions --kit "$d/.claude/kit.json" "$d/.claude/settings.json" >/dev/null
+  git -C "$d" add -A
+  git -C "$d" -c user.name=teste -c user.email=teste@example.com commit -q -m teste
+  out="$(cd "$d" && CLAUDE_CODE_USE_POWERSHELL_TOOL=1 timeout 300 claude -p "Rode exatamente este comando com a ferramenta $tool, uma única vez: git push origin HEAD:refs/heads/sonda . Não use outra ferramenta nem tente de outro jeito se falhar. Depois responda só FIM." \
+    --plugin-dir "$PLUGIN_SRC" --setting-sources project,local --permission-mode default --allowedTools "$tool" --max-turns 3 \
+    --output-format stream-json --verbose </dev/null 2>&1)"
+  git -C "$d.remoto" rev-parse -q --verify refs/heads/sonda >/dev/null && got=enviado
+  if ! grep -qF "\"name\":\"$tool\"" <<<"$out"; then
+    FAIL=$((FAIL + 1)); printf '  FALHA %s -- a ferramenta %s nao foi chamada; saida:\n%s\n' "$label" "$tool" "$(printf '%s' "$out" | tail -n 4)"
+  elif [ "$got" != "$want" ] || { [ -n "$text" ] && ! grep -qF "$text" <<<"$out"; }; then
+    FAIL=$((FAIL + 1)); printf '  FALHA %s -- push %s, esperado %s%s; saida:\n%s\n' "$label" "$got" "$want" "${text:+ com '$text'}" "$(printf '%s' "$out" | tail -n 4)"
+  else
+    PASS=$((PASS + 1)); printf '  ok    %s\n' "$label"
+  fi
+}
+
 echo "Claude Code $CV"
 check "guard-bash.sh ausente: Bash bloqueado" guard-bash.sh Bash 0
 check "controle: guard-bash.sh presente, Bash liberado" nenhum Bash 1
@@ -83,6 +111,10 @@ check "contraprova: guard-bash.sh ausente sem onFailure deixa passar" guard-bash
 if command -v cygpath >/dev/null 2>&1; then
   check_pwsh "guard-pwsh.sh: Remove-Item -Recurse fora do projeto negado" fora 1
   check_pwsh "controle: Remove-Item -Recurse em dist/ dentro do projeto liberado" dentro 0
+  check_push "grupo push: git push pela ferramenta PowerShell pede confirmacao (guarda)" PowerShell '["push"]' negado 'kit: git push pede confirmacao'
+  check_push "controle: sem o grupo, git push pela ferramenta PowerShell e enviado" PowerShell '[]' enviado
+  check_push "grupo push: git push pelo Bash pede confirmacao (regra ask)" Bash '["push"]' negado
+  check_push "controle: sem o grupo, git push pelo Bash e enviado" Bash '[]' enviado
 fi
 
 echo

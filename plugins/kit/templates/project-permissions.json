@@ -29,7 +29,7 @@
     {
       "id": "push",
       "label": "Push com confirmação",
-      "description": "Todo git push pede confirmação.",
+      "description": "git push pede confirmação: no Bash, por regra ask; na ferramenta PowerShell, pelo guarda do kit.",
       "settings": { "permissions": { "ask": ["Bash(git push *)"] } }
     },
     {

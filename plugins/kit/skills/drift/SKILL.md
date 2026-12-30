@@ -3,7 +3,7 @@ name: drift
 description: Confere se as SPECs já implementadas ainda batem com o código e grava docs/specs/DRIFT.md com as divergências, cada uma dizendo se o certo é corrigir a spec ou o código. Aceita uma SPEC.md ou uma pasta.
 argument-hint: "[caminho de SPEC.md ou pasta]"
 disable-model-invocation: true
-allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/**) Bash(git rev-parse *) Edit(docs/specs/DRIFT.md) Write(docs/specs/DRIFT.md)
+allowed-tools: Read(${CLAUDE_PLUGIN_ROOT}/**) Bash(git rev-parse *) Edit(docs/specs/DRIFT.md)
 ---
 
 ## Regras que valem a tarefa inteira

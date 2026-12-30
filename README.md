@@ -27,7 +27,7 @@ O fluxo inteiro é: **instalar o plugin → `/kit:init` → `/kit:spec`** (e dep
    ```
 
    Pelo terminal: `claude plugin marketplace add r-matias/claude-kit` e `claude plugin install kit@claude-kit`. Se o `/kit:init` não aparecer logo depois, reinicie a sessão.
-2. Abra o Claude Code na raiz do repositório e rode `/kit:init`. Ele mostra tudo o que vai fazer e pede **uma** confirmação; depois faz tudo e termina em `Pronto. Próximo: /kit:spec <ideia>`. É o único comando de configuração que você precisa conhecer. Numa pasta vazia, rode `/kit:init <o que o app faz>`: ele pergunta o mínimo (tipo de app, stack, dados), cria o esqueleto do projeto e segue com a configuração.
+2. Abra o Claude Code na raiz do repositório e rode `/kit:init`. Ele mostra tudo o que vai fazer e pede **uma** confirmação; depois faz tudo (o Claude Code ainda pergunta antes de cada instalação) e termina em `Pronto. Próximo: /kit:spec <ideia>`. É o único comando de configuração que você precisa conhecer. Numa pasta vazia, rode `/kit:init <o que o app faz>`: ele pergunta o mínimo (tipo de app, stack, dados), cria o esqueleto do projeto e segue com a configuração.
 3. Para cada feature: `/kit:spec` → `/clear` → `/kit:plan` → `/kit:execute` (ver [Fluxo do dia a dia](#fluxo-do-dia-a-dia)).
 
 ## O que o `/kit:init` faz
@@ -63,7 +63,7 @@ O kit não altera seu settings global (`~/.claude/settings.json` ou o de `CLAUDE
 | --- | --- |
 | `segredos` | Nega ler `.env`, `.env.local`, `.env.*.local`, `.env.test`, `.env.production`, `.env.development`, `.env.staging`, `*.pem`, `*.key`, `secrets/` e credenciais em `~` (`.ssh`, `.aws`, `.kube`, `.git-credentials`, `.npmrc`, `gh`, `docker`), pelo `Read` e, no guarda de comando, pelo shell (`cat`, `grep`, `source`...). Por nome, nunca `.env.*`, para `.env.example` e `.env.test.example` continuarem legíveis |
 | `git-destrutivo` | Nega `git push --force`/`-f`, `git reset --hard` e `git clean -fdx` |
-| `push` | Todo `git push` pede confirmação |
+| `push` | `git push` pede confirmação: no Bash, por regra `ask` do settings; na ferramenta PowerShell, pelo guarda do kit |
 | `curl-wget` | Nega `curl` e `wget` (o registry do stack fica liberado no sandbox). Só é oferecido se o projeto não usa nenhum dos dois (skills, agents, commands, hooks, scripts do `package.json`, `Makefile`, `justfile`, regras `allow`/`ask`); senão o relatório diz quantos arquivos usam |
 | `powershell` | Só no Windows nativo: nega a ferramenta PowerShell inteira. Sem ele, o guarda confere nela só as formas destrutivas e a escrita e leitura de segredo listadas em Guardas, não tudo o que cobre no Bash |
 | `sandbox` | Só no macOS e no Linux/WSL2 com `bwrap` e `socat`: liga o sandbox do Bash e pede confirmação para rodar fora dele |
@@ -211,7 +211,7 @@ Sem você chamar nada, em todo projeto com o kit ligado:
   - descartar alteração não commitada (`git checkout -- <caminho>`, `git checkout .`, `git restore`, `git switch -f`) pede sua confirmação;
   - `DROP`/`TRUNCATE` em SQL executado pelo shell (gravar um arquivo de migração com eles é liberado), `curl ... | sh`;
   - os mesmos estragos por `cmd /c` e `powershell -Command` dentro do Bash (`rd /s`, `del /s`, `Remove-Item -Recurse` fora do projeto, `iwr ... | iex`, `format`, `Clear-Disk`), e `powershell -EncodedCommand`, que o guarda não consegue ler;
-  - na ferramenta PowerShell (quando o grupo `powershell` não a nega inteira), os mesmos estragos com a leitura de aspas e crase do PowerShell, mais `Start-Process` de `cmd`/`powershell`/interpretador com os argumentos conferidos, `iex` de texto e API .NET que apaga (`[IO.Directory]::Delete`, `.Delete()`), que pede sua confirmação; e a escrita em segredo ou caminho protegido (`Set-Content`, `Out-File`, `Copy-Item`, `Move-Item`, `New-Item` e afins) e, com o grupo `segredos`, a leitura de segredo (`Get-Content`, `Select-String`, `Import-Csv`...) pelas mesmas regras do `Bash`;
+  - na ferramenta PowerShell (quando o grupo `powershell` não a nega inteira), os mesmos estragos com a leitura de aspas e crase do PowerShell, mais `Start-Process` de `cmd`/`powershell`/interpretador com os argumentos conferidos, `iex` de texto e API .NET que apaga (`[IO.Directory]::Delete`, `.Delete()`), que pede sua confirmação; e a escrita em segredo ou caminho protegido (`Set-Content`, `Out-File`, `Copy-Item`, `Move-Item`, `New-Item` e afins) e, com o grupo `segredos`, a leitura de segredo (`Get-Content`, `Select-String`, `Import-Csv`...) pelas mesmas regras do `Bash`; com o grupo `push`, `git push` pede sua confirmação;
   - código inline de interpretador (`python -c`, `node -e`, `perl -e`, `ruby -e`, `php -r`, `deno eval`, `bun -e`) que apaga arquivo ou dispara outro processo (`rmtree`, `os.remove`, `unlink`, `subprocess`, `child_process`, `rmSync`...) pede sua confirmação; o resto passa;
   - escrita em `.env`, chaves, `keys/` e `secrets/`, e nos caminhos protegidos do projeto (código gerado, migrações), tanto pelas ferramentas de edição quanto pelo shell (`>`, `tee`, `sed -i`, `cp`, `mv`...);
   - com o grupo `segredos` marcado no `/kit:init`, ler esses arquivos pelo shell (`cat .env`, `grep KEY .env`, `source .env`, `curl -d @.env`...), além do `Read` que o grupo já nega. Carregar o `.env` pelo script do projeto (`node --env-file .env`, `docker compose --env-file .env`) continua liberado.
@@ -235,6 +235,7 @@ O kit protege contra acidentes e contra contornos do próprio Claude. Ele não �
 - **Script gravado e depois executado** (`python limpa.py`, `powershell -File x.ps1`) e **escrita feita por programa** (um gerador, um script que grava arquivo): o guarda vê o comando, não o que ele faz.
 - **Leitura indireta de segredo** (`grep -r KEY .`, `env`, um script que imprime o arquivo) e qualquer leitura pelo shell sem o grupo `segredos`.
 - **Ferramentas fora dos guardas.** Os guardas olham `Bash`, `PowerShell` e `Edit`/`Write`/`MultiEdit`/`NotebookEdit`. As ferramentas de servidores MCP não passam por eles. Na ferramenta PowerShell o guarda é parcial: confere as formas listadas em Guardas, com mais lacunas que no `Bash` ("Não cobre" da linha do `guard-pwsh.sh`); a cobertura total é negá-la inteira pelo grupo `powershell` no Windows nativo.
+- **Comando injetado de outras skills.** Uma skill pode trazer comandos (`` !`comando` ``) que rodam enquanto ela carrega, antes de o Claude agir. Eles passam pelas permissões do Claude Code, mas não pelos guardas. Os do kit são só consultas ao git; antes de usar uma skill de terceiros, leia os dela, ou desligue os de skills de usuário, projeto e plugin com `"disableSkillShellExecution": true` no settings (as do kit também perdem as consultas).
 - **Padrão que não está na lista.** O guarda de comando é lista de padrões; o que ele deixa passar está no "Não cobre" da linha do `guard-bash.sh` em [docs/reference.md](docs/reference.md#hooks).
 
 **Camadas por plataforma:**

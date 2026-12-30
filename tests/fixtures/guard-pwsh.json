@@ -234,6 +234,25 @@
     { "name": "pwsh-io: > em protected sem outro gatilho negado", "command": "'x' > Migrations\\001_Init.cs", "expect": "deny", "reason": "casa protected_paths (**/Migrations/**)", "kit": { "protected_paths": ["**/Migrations/**", { "glob": "web/generated/**", "message": "Gerado pelo sync." }, { "glob": "**/*.db", "write": "deny" }], "guards": { "deny_write": ["src/locked.txt"], "allow_write": ["web/generated/ok.ts"] } }, "files": { "Migrations/001_Init.cs": "x", "web/generated/s.ts": "x", "web/generated/ok.ts": "x", "data/local.db": "x", "src/locked.txt": "x", "a.txt": "x" } },
     { "name": "pwsh-io: >> em deny_write sem outro gatilho negado", "command": "'x' >> src\\locked.txt", "expect": "deny", "reason": "casa guards.deny_write (src/locked.txt)", "kit": { "protected_paths": ["**/Migrations/**", { "glob": "web/generated/**", "message": "Gerado pelo sync." }, { "glob": "**/*.db", "write": "deny" }], "guards": { "deny_write": ["src/locked.txt"], "allow_write": ["web/generated/ok.ts"] } }, "files": { "Migrations/001_Init.cs": "x", "web/generated/s.ts": "x", "web/generated/ok.ts": "x", "data/local.db": "x", "src/locked.txt": "x", "a.txt": "x" } },
     { "name": "pwsh-io: leitura: Format-Hex .env negado", "command": "Format-Hex .env", "expect": "deny", "reason": "pelo shell bloqueada (grupo segredos)", "kit": { "permissions": { "groups": ["segredos"] } }, "files": { ".env": "A=1" } },
-    { "name": "pwsh-io: lista com virgula e espaco liberada fora de protegido", "command": "Copy-Item a.txt, b.txt dist\\", "expect": "allow" }
+    { "name": "pwsh-io: lista com virgula e espaco liberada fora de protegido", "command": "Copy-Item a.txt, b.txt dist\\", "expect": "allow" },
+    { "name": "pwsh-push: git push com o grupo pede confirmacao", "command": "git push origin feat", "expect": "ask", "reason": "grupo push", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: git push sem argumentos pede confirmacao", "command": "git push", "expect": "ask", "reason": "grupo push", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: git.exe -C <pasta> push pede confirmacao", "command": "git.exe -C .\\web push", "expect": "ask", "reason": "grupo push", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: operador de chamada pede confirmacao", "command": "& git push origin feat", "expect": "ask", "reason": "grupo push", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: depois de ; e com atribuicao pede confirmacao", "command": "git status; $o = git push origin feat", "expect": "ask", "reason": "grupo push", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: Start-Process git push pede confirmacao", "command": "Start-Process git -ArgumentList 'push','origin','feat'", "expect": "ask", "reason": "grupo push", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: bash -c pede confirmacao", "command": "bash -c 'git push origin feat'", "expect": "ask", "reason": "grupo push", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: --force-with-lease pede confirmacao", "command": "git push --force-with-lease origin feat", "expect": "ask", "reason": "grupo push", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: --force com o grupo continua negado", "command": "git push --force origin feat", "expect": "deny", "reason": "git push --force bloqueado", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: push seguido de reset --hard negado", "command": "git push; git reset --hard", "expect": "deny", "reason": "reset --hard", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: em bypassPermissions negado", "command": "git push origin feat", "expect": "deny", "reason": "bypassPermissions", "permission_mode": "bypassPermissions", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: sem kit.json liberado", "command": "git push origin feat", "expect": "allow" },
+    { "name": "pwsh-push: grupo desmarcado liberado", "command": "git push origin feat", "expect": "allow", "kit": {"permissions": {"groups": ["segredos", "git-destrutivo"]}} },
+    { "name": "pwsh-push: nenhum grupo liberado", "command": "git push origin feat", "expect": "allow", "kit": {"permissions": {"groups": []}} },
+    { "name": "pwsh-push: grupo desmarcado em bypassPermissions liberado", "command": "git push origin feat", "expect": "allow", "permission_mode": "bypassPermissions", "kit": {"permissions": {"groups": []}} },
+    { "name": "pwsh-push: groups com tipo errado pede confirmacao", "command": "git push origin feat", "expect": "ask", "reason": "precisa ser lista", "kit": {"permissions": {"groups": "push"}} },
+    { "name": "pwsh-push: git stash push liberado", "command": "git stash push -m x", "expect": "allow", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: git log --grep push liberado", "command": "git log --grep push", "expect": "allow", "kit": {"permissions": {"groups": ["push"]}} },
+    { "name": "pwsh-push: texto citando git push liberado", "command": "Write-Host \"git push\"", "expect": "allow", "kit": {"permissions": {"groups": ["push"]}} }
   ]
 }
