@@ -1019,6 +1019,32 @@ if [ -z "$FILTER" ] || [[ "setup" == *"$FILTER"* ]]; then
   if [ "$code" = "0" ] && grep -qF 'aviso marketplace' <<<"$out" && [ -z "$(ls -A "$CS")" ]; then
     ok "setup status: sem settings de usuário está pronto e não cria nada"
   else ko "setup status: sem settings de usuário está pronto e não cria nada" "exit $code, $out"; fi
+
+  # status com o ts-lsp habilitado: guard simulado diz se a medicao de memoria funciona.
+  if command -v node >/dev/null 2>&1; then
+    TC="$(mktemp -d "$TMP_ALL/cfg.XXXXXX")"
+    TP="$(mktemp -d "$TMP_ALL/proj.XXXXXX")"
+    mkdir -p "$TC/plugins" "$TC/ts/scripts" "$TP/.claude"
+    git_q init "$TP"
+    tip="$TC/ts"; command -v cygpath >/dev/null 2>&1 && tip="$(cygpath -w "$tip")"
+    printf '{"claude-kit":{}}\n' >"$TC/plugins/known_marketplaces.json"
+    jq -n --arg p "$tip" '{plugins: {"ts-lsp@claude-kit": [{installPath: $p}]}}' >"$TC/plugins/installed_plugins.json"
+    # Uso: tl_check <nome> <habilitado> <linha do guard; vazia = guard sem --check> <aviso: 0|1> <guard executado: 0|1>
+    tl_check() {
+      printf '{"enabledPlugins":{"ts-lsp@claude-kit":%s}}\n' "$2" >"$TP/.claude/settings.json"
+      printf '%s\n' "import { writeFileSync } from 'node:fs'; writeFileSync('rodou', '');" >"$TC/ts/scripts/guard.mjs"
+      [ -z "$3" ] || printf '%s\n' "if (process.argv.includes('--check')) { console.log('$3'); process.exitCode = $4; }" >>"$TC/ts/scripts/guard.mjs"
+      rm -f "$TP/rodou"
+      out="$(cd "$TP" && run_setup "$TC" "$LINUX_BIN:$NOCLAUDE_PATH" status 2>&1)"; code=$?
+      ran=0; [ -e "$TP/rodou" ] && ran=1
+      if [ "$code" = "0" ] && [ "$ran" = "$5" ] && [ "$(grep -c '^aviso ts-lsp: ' <<<"$out")" = "$4" ] && { [ "$4" = 0 ] || grep -qF '(acesso negado)' <<<"$out"; }; then ok "$1"
+      else ko "$1" "exit $code, $out"; fi
+    }
+    tl_check "setup status: ts-lsp sem medição de memória vira aviso com o motivo, sem virar falta" true 'falha memória: acesso negado' 1 1
+    tl_check "setup status: ts-lsp com medição ok não gera linha" true 'ok memória' 0 1
+    tl_check "setup status: ts-lsp desligado no projeto não é conferido" false 'falha memória: acesso negado' 0 0
+    tl_check "setup status: guard do ts-lsp sem --check não é executado" true '' 0 0
+  else echo "  pulado setup status do ts-lsp (sem node)"; fi
   out="$(run_setup "$CS" "$LINUX_BIN:$NOCLAUDE_PATH" propose todos 2>&1)"
   code=$?
   if [ "$code" = "2" ] && [ -z "$(ls -A "$CS")" ]; then ok "setup: propose e apply do settings de usuário não existem mais"; else ko "setup: propose e apply do settings de usuário não existem mais" "exit $code, $out"; fi
@@ -2946,14 +2972,31 @@ if [ -z "$FILTER" ] || [[ "guardas" == *"$FILTER"* ]]; then
     ok "verify-gate head: falha longa e linha [head] cabem no limite da mensagem"
   else ko "verify-gate head: falha longa e linha [head] cabem no limite da mensagem" "exit=$mg_c tamanho=${#mg_e}"; fi
 
-  # ts-lsp: sem o comando de medicao de memoria, o guard avisa uma vez no stderr e segue repassando.
+  # ts-lsp: medicao indisponivel (sem o comando, ou comando que responde vazio): o guard avisa uma vez
+  # no stderr, segue repassando so o protocolo no stdout, e o --check sai com 1.
   if command -v node >/dev/null 2>&1; then
     GD="$(mktemp -d "$TMP_ALL/tsmed.XXXXXX")"
     mkdir -p "$GD/vazio"
-    printf '%s\n' "process.stdin.on('data', () => {}); process.stdin.on('end', () => process.exit(0));" >"$GD/fake.cjs"
-    out="$(timeout 20 env PATH="$GD/vazio" KIT_TS_LSP_SERVER="$GD/fake.cjs" KIT_TS_LSP_INTERVAL_S=1 "$(command -v node)" "$REPO/plugins/ts-lsp/scripts/guard.mjs" 2>&1 >/dev/null < <(sleep 4))"; code=$?
-    if [ "$code" = "0" ] && [ "$(grep -c 'não consegui medir a memória' <<<"$out")" = "1" ]; then ok "ts-lsp guard: sem medição de memória avisa uma vez e segue"
-    else ko "ts-lsp guard: sem medição de memória avisa uma vez e segue" "exit $code, $out"; fi
+    mkdir -p "$GD/mudo"
+    case "$(uname -s)" in
+      MINGW* | MSYS* | CYGWIN*) cp "$(type -P true)" "$GD/mudo/powershell.exe"
+        ldd "$(type -P true)" | awk '$3 ~ /^\/usr\/bin\// { print $3 }' | while IFS= read -r d; do cp "$d" "$GD/mudo/"; done ;;
+      *) printf '#!/bin/sh\nexit 0\n' >"$GD/mudo/ps"; chmod +x "$GD/mudo/ps" ;;
+    esac
+    printf '%s\n' "process.stdin.on('data', (d) => process.stdout.write('eco:' + d)); process.stdin.on('end', () => process.exit(0));" >"$GD/fake.cjs"
+    # Uso: tsmed <nome> <pasta do PATH> <trecho do motivo>
+    tsmed() {
+      local c1 c2 err chk
+      out="$(timeout 20 env PATH="$GD/$2" KIT_TS_LSP_SERVER="$GD/fake.cjs" KIT_TS_LSP_INTERVAL_S=1 "$NODE_BIN" "$REPO/plugins/ts-lsp/scripts/guard.mjs" 2>"$GD/err" < <(printf oi; sleep 4))"; c1=$?
+      err="$(cat "$GD/err")"
+      chk="$(timeout 30 env PATH="$GD/$2" "$NODE_BIN" "$REPO/plugins/ts-lsp/scripts/guard.mjs" --check 2>&1 </dev/null)"; c2=$?
+      if [ "$c1" = "0" ] && [ "$out" = "eco:oi" ] && [ "$(grep -c 'não consegui medir a memória' <<<"$err")" = "1" ] && grep -qF "$3" <<<"$err" &&
+        [ "$c2" = "1" ] && grep -q '^falha memória: ' <<<"$chk" && grep -qF "$3" <<<"$chk"; then ok "$1"
+      else ko "$1" "exit $c1 e $c2, stdout=$out, stderr=$err, check=$chk"; fi
+    }
+    NODE_BIN="$(command -v node)"
+    tsmed "ts-lsp guard: sem medição de memória avisa uma vez e segue" vazio ENOENT
+    tsmed "ts-lsp guard: medição que responde vazia avisa uma vez e segue" mudo 'não trouxe a memória do servidor'
   fi
 fi
 }
@@ -3051,6 +3094,8 @@ if [ -z "$FILTER" ]; then
       "process.stdin.on('data', (d) => process.stdout.write('eco:' + d)); process.stdin.on('end', () => process.exit(0));" >"$GD/fake.cjs"
     out="$(printf 'oi' | KIT_TS_LSP_SERVER="$GD/fake.cjs" FAKE_PID="$GD/p1" timeout 20 node "$TSL/scripts/guard.mjs" 2>&1)"; code=$?
     if [ "$code" = "0" ] && [ "$out" = "eco:oi" ]; then ok "ts-lsp guard: repassa stdin e stdout do servidor"; else ko "ts-lsp guard: repassa stdin e stdout do servidor" "exit $code, $out"; fi
+    out="$(timeout 40 node "$TSL/scripts/guard.mjs" --check 2>&1 </dev/null)"; code=$?
+    if [ "$code" = "0" ] && [ "$out" = "ok memória" ]; then ok "ts-lsp guard: --check confirma a medição de memória"; else ko "ts-lsp guard: --check confirma a medição de memória" "exit $code, $out"; fi
     out="$(KIT_TS_LSP_SERVER="$GD/fake.cjs" FAKE_PID="$GD/p2" FAKE_MB=300 KIT_TS_LSP_MAX_MB=150 KIT_TS_LSP_INTERVAL_S=1 timeout 40 node "$TSL/scripts/guard.mjs" 2>&1 < <(sleep 30))"; code=$?
     sleep 1
     gpid="$(cat "$GD/p2" 2>/dev/null)"; alive=0

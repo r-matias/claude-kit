@@ -7,7 +7,8 @@
 #     socat do sandbox). Exit 1 se faltar algo, com o comando de instalacao de cada item.
 #
 #   setup.sh status
-#     check mais o marketplace claude-kit registrado (so leitura). Exit 1 se falta dependencia.
+#     check mais o marketplace claude-kit registrado (so leitura). Exit 1 se falta dependencia. Com o
+#     ts-lsp habilitado e instalado, avisa se a medicao de memoria dele falha nesta maquina.
 #     Usado pelo /kit:init antes de configurar o projeto.
 #
 #   setup.sh groups
@@ -133,7 +134,34 @@ cmd_status() {
   else
     echo "aviso marketplace: claude-kit não registrado"
   fi
+  ts_lsp_memory
   return "$missing"
+}
+
+# Plugins habilitados para o projeto (usuario < projeto < local), um por linha.
+enabled_plugins() {
+  local f
+  for f in "$CONFIG/settings.json" "$1/.claude/settings.json" "$1/.claude/settings.local.json"; do
+    if [ -f "$f" ]; then jq -c '.enabledPlugins // {}' "$f" 2>/dev/null; fi
+  done | jq -rs 'add // {} | to_entries[] | select(.value == true) | .key' 2>/dev/null | tr -d '\r'
+}
+
+# O aviso do guard do ts-lsp vai para o stderr do servidor LSP, que o usuario nao ve. Guard de versao
+# sem --check nao e chamado: ele subiria o servidor.
+ts_lsp_memory() {
+  local pj="$CONFIG/plugins/installed_plugins.json" id="ts-lsp@claude-kit" ip g out
+  command -v jq >/dev/null 2>&1 && command -v node >/dev/null 2>&1 && [ -f "$pj" ] || return 0
+  enabled_plugins "$(kit_session_root "$PWD")" | grep -xF "$id" >/dev/null || return 0
+  while IFS= read -r ip; do
+    g="$(kit_norm_path "$ip")/scripts/guard.mjs"
+    grep -qF -- "'--check'" "$g" 2>/dev/null || continue
+    out="$(node "$g" --check </dev/null 2>/dev/null | tr -d '\r')"
+    case "$out" in
+      "falha memória: "*) echo "aviso ts-lsp: não consegui medir a memória do LSP (${out#falha memória: }); o limite da árvore de processos não vale, só o de heap de cada tsserver" ;;
+    esac
+    return 0
+  done < <(jq -r --arg p "$id" '(.plugins[$p] // [])[] | .installPath // empty' "$pj" 2>/dev/null | tr -d '\r' | awk '!seen[$0]++')
+  return 0
 }
 
 # Grupos que valem nesta plataforma, como array JSON. PowerShell so no Windows nativo, onde a
@@ -424,9 +452,7 @@ cmd_alerts() {
         [ -f "$ip/hooks/hooks.json" ] && alert_hooks "$ip/hooks/hooks.json" "plugin $plugin" "$proj" "$ip"
         [ -f "$ip/.claude-plugin/plugin.json" ] && jq -e '(.hooks // null) | type == "object"' "$ip/.claude-plugin/plugin.json" >/dev/null 2>&1 &&
           alert_hooks "$ip/.claude-plugin/plugin.json" "plugin $plugin" "$proj" "$ip"
-      done < <(for f in "$CONFIG/settings.json" "$proj/.claude/settings.json" "$proj/.claude/settings.local.json"; do
-          [ -f "$f" ] && jq -c '.enabledPlugins // {}' "$f" 2>/dev/null
-        done | jq -rs 'add // {} | to_entries[] | select(.value == true) | .key' 2>/dev/null | tr -d '\r')
+      done < <(enabled_plugins "$proj")
     fi
   } | awk '!seen[$0]++'
   return 0

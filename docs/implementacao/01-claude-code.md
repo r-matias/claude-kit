@@ -15,7 +15,7 @@ Executar A1 a A7 na ordem apresentada. São correções independentes, portanto 
 1. Rodar o teste abaixo antes da edição. Ele usa Python com PyYAML como diagnóstico local. A expectativa na revisão inicial é erro de sintaxe no cabeçalho de `setup`.
 2. Colocar a descrição inteira entre aspas ou usar bloco YAML `>-`. Preservar a descrição, o modelo de invocação manual, os comandos permitidos e o corpo da skill. Conferir o diff.
 3. Repetir o teste. Rodar `claude plugin validate plugins/kit --strict --json` e `bash tests/run-tests.sh --changed`. Registrar os resultados, a versão usada e qualquer limitação.
-4. Avaliar uma regressão automatizada no grupo `g_estaticas` de [run-tests.sh](../../tests/run-tests.sh#L2961) ou no CI. Se adicionar um analisador à CI, instalar a dependência explicitamente no job e mantê-la fora do runtime do plugin.
+4. Avaliar uma regressão automatizada no grupo `g_estaticas` de [run-tests.sh](../../tests/run-tests.sh#L3004) ou no CI. Se adicionar um analisador à CI, instalar a dependência explicitamente no job e mantê-la fora do runtime do plugin.
 
 ```bash
 python - <<'PY'
@@ -46,7 +46,7 @@ PY
 
 ### Corrigir regras de criação e atualização por caminho
 
-**Arquivos** — [map](../../plugins/kit/skills/map/SKILL.md#L6), [drift](../../plugins/kit/skills/drift/SKILL.md#L6) e [teste que exige a dupla de permissões](../../tests/run-tests.sh#L3160).
+**Arquivos** — [map](../../plugins/kit/skills/map/SKILL.md#L6), [drift](../../plugins/kit/skills/drift/SKILL.md#L6) e [teste que exige a dupla de permissões](../../tests/run-tests.sh#L3205).
 
 Remover somente as regras `Write(caminho)` redundantes e preservar as equivalentes `Edit(caminho)` para todos os destinos já autorizados. Manter `Write` como ferramenta nos hooks. Trocar o teste literal por verificações de escopo que detectem tanto permissões ausentes quanto abrangentes demais.
 
@@ -96,7 +96,7 @@ Criar caso controlado em que o formatter desloca ou remove uma linha com aviso. 
 
 ### Explicar e diagnosticar o limite do ts-lsp
 
-**Arquivos** — [guard.mjs](../../plugins/ts-lsp/scripts/guard.mjs), [manifesto LSP](../../plugins/ts-lsp/.claude-plugin/plugin.json), [setup.sh](../../plugins/kit/scripts/setup.sh), [teste do servidor](../../tests/run-tests.sh#L3043) e [README](../../README.md#lsp-de-typescript-com-teto-de-memória).
+**Arquivos** — [guard.mjs](../../plugins/ts-lsp/scripts/guard.mjs), [manifesto LSP](../../plugins/ts-lsp/.claude-plugin/plugin.json), [setup.sh](../../plugins/kit/scripts/setup.sh), [teste do servidor](../../tests/run-tests.sh#L3086) e [README](../../README.md#lsp-de-typescript-com-teto-de-memória).
 
 Distinguir limite de heap do tsserver e teto da árvore de processos. Simular indisponibilidade da medição e conferir o aviso sem depender de permissões administrativas. Expor no diagnóstico a falha da medição quando aplicável. A falha observada na sandbox foi de acesso à consulta, não prova de defeito na rotina de encerramento.
 

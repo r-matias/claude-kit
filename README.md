@@ -317,11 +317,13 @@ O `typescript-lsp` oficial sobe o tsserver sem limite de memória, e numa sessã
 
 | Limite | Padrão | Ajuste | Ao passar |
 | --- | --- | --- | --- |
-| Heap de cada tsserver (`maxTsServerMemory`) | 3072 MB | fixo no plugin | o tsserver cai e o Claude Code sobe outro |
+| Heap de cada tsserver (`maxTsServerMemory`) | 3072 MB | fixo no plugin | o tsserver cai, o language server encerra junto e o Claude Code sobe outro |
 | Memória total do LSP (language server + tsservers) | 6144 MB | `KIT_TS_LSP_MAX_MB` | o guard encerra todos e o Claude Code sobe outro |
 | Intervalo da conferência | 30 s | `KIT_TS_LSP_INTERVAL_S` | |
 
 A memória total é a do processo (bytes privados no Windows, RSS no Linux/macOS), não só o heap, porque o vazamento pode ficar fora dele. Depois de um corte, o servidor volta sozinho no próximo uso do LSP, até 10 vezes por sessão; o custo é o LSP recarregar o projeto.
+
+Os dois limites são independentes. O de heap é do próprio Node e vale sempre. O da memória total depende de consultar os processos do sistema (`Get-CimInstance` no Windows, `ps` no Linux/macOS): se a consulta falha, por exemplo por falta de permissão numa sandbox, o LSP continua funcionando, mas só com o limite de heap. O guard avisa uma vez no stderr do servidor, e o `/kit:setup` faz a mesma consulta e mostra `aviso ts-lsp: ...` com o motivo. Ele mede no ambiente em que roda, que pode ter permissões diferentes das do LSP.
 
 Para mudar o limite ou o intervalo num projeto, use `env` no `.claude/settings.json` dele:
 
