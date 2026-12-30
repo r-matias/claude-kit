@@ -4,7 +4,7 @@ O que mudou em cada versão, do ponto de vista de quem usa o kit. Depois de atua
 
 Versões anteriores à 0.9.3 estão nas tags do repositório.
 
-## Não publicado
+## 0.10.17
 
 ### Mudou
 
@@ -19,7 +19,7 @@ Versões anteriores à 0.9.3 estão nas tags do repositório.
 - **Descrição do `/kit:setup` legível por qualquer leitor de YAML.** O cabeçalho da skill tinha um `: ` sem aspas, que leitores mais rígidos recusam.
 - **`/kit:map` e `/kit:drift` sem regras de escrita repetidas.** Os arquivos que cada um pode gravar são os mesmos.
 
-### ts-lsp
+### ts-lsp 0.1.2
 
 - **Teto de memória que não funciona agora avisa.** Quando o sistema não informava a memória dos processos, o `ts-lsp` contava 0 MB e o limite da árvore deixava de valer em silêncio. Agora ele diz o motivo, e `/kit:setup` e `/kit:init` mostram `aviso ts-lsp` quando a medição falha na máquina. O limite de heap de cada `tsserver` não depende disso.
 
