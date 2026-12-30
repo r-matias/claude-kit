@@ -2,16 +2,16 @@
 
 ## Retomada
 
-**Próxima tarefa — [A6 · Verificar a ordem de formatação e avisos](implementacao/01-claude-code.md#a6).** A1 a A5 estão feitos e commitados em `main`, sem versão nova. Começar pelos dois hooks de `PostToolUse` em [hooks.json](../plugins/kit/hooks/hooks.json), `format.sh` e `advise.sh`.
+**Próxima tarefa — [A7 · Diagnosticar o limite de memória do ts-lsp](implementacao/01-claude-code.md#a7).** A1 a A6 estão em `main`, sem versão nova. Começar por [guard.mjs](../plugins/ts-lsp/scripts/guard.mjs), separando o teto de heap do teto da árvore de processos e simulando a medição indisponível.
 
 | Ponto de controle | Último registro de 30/12/2026 |
 | --- | --- |
 | Base conferida | `main` em `3ee41d4` até A5, `kit` 0.10.16, `ts-lsp` 0.1.1. Conferir o HEAD atual antes de editar. |
-| Concluído | Fase 0 e A1 a A5. [Resultados da análise](plano-claude-code-codex.md#evidência-da-análise) e registros de [A1](#s04), [A2](#s05), [A3](#s06), [A4](#s07) e [A5](#s08). |
-| Em andamento | Nenhuma. Fase 1 iniciada, com A6 a A8 pendentes. |
-| Alterações sem commit deste trabalho | Nenhuma até A5: tudo foi commitado e enviado para `main` em 30/12/2026, a pedido do usuário, sem versão, tag nem `CHANGELOG`. Os arquivos de cada item estão nos registros S04 a S08. `CLAUDE.md` é local e ignorado pelo Git neste checkout. |
+| Concluído | Fase 0 e A1 a A6. [Resultados da análise](plano-claude-code-codex.md#evidência-da-análise) e registros de [A1](#s04), [A2](#s05), [A3](#s06), [A4](#s07), [A5](#s08) e [A6](#s09). |
+| Em andamento | Nenhuma. Fase 1 iniciada, com A7 e A8 pendentes. |
+| Alterações sem commit deste trabalho | Nenhuma até A6: tudo foi commitado e enviado para `main` em 30/12/2026, a pedido do usuário, sem versão, tag nem `CHANGELOG`. Os arquivos de A1 a A5 estão nos registros S04 a S08. A6 em `plugins/kit/scripts/post-edit.sh`, `tests/fixtures/post-edit.json`, `plugins/kit/hooks/hooks.json`, `tests/run-tests.sh` e documentos. `CLAUDE.md` é local e ignorado pelo Git neste checkout. |
 | Trabalho anterior a preservar | `SPEC.md` e `PLAN.md` de `docs/specs/gate-merge/` e `docs/specs/gate-fast-forward/` não são desta iniciativa. Foram commitados à parte, a pedido do usuário. Deixá-los intactos. |
-| Bloqueios | Nenhum para A6. O teste de memória do Windows precisa de acesso à consulta de processos. Detalhes em S01. |
+| Bloqueios | Nenhum para A7. O teste de memória do Windows precisa de acesso à consulta de processos. Detalhes em S01. |
 | Próxima decisão de produto | Nenhuma aberta. Tomadas pelo usuário: cobrir PowerShell pelo guarda (A3) e tirar do init toda instalação pré-aprovada (A4). |
 
 **Pedido curto para uma sessão nova**
@@ -56,7 +56,7 @@ Estados permitidos — `pendente`, `em curso`, `em validação`, `bloqueado` e `
 | [A3 Alinhar confirmação de push em Bash e PowerShell](implementacao/01-claude-code.md#a3) | feito | [S06](#s06) |
 | [A4 Reduzir pré-aprovações de execute e init](implementacao/01-claude-code.md#a4) | feito | [S07](#s07) |
 | [A5 Avaliar comandos injetados e versão mínima](implementacao/01-claude-code.md#a5) | feito | [S08](#s08) |
-| [A6 Verificar a ordem de formatação e avisos](implementacao/01-claude-code.md#a6) | pendente | — |
+| [A6 Verificar a ordem de formatação e avisos](implementacao/01-claude-code.md#a6) | feito | [S09](#s09) |
 | [A7 Diagnosticar o limite de memória do ts-lsp](implementacao/01-claude-code.md#a7) | pendente | — |
 | [A8 Validar e documentar a versão de referência](implementacao/01-claude-code.md#a8) | pendente | — |
 
@@ -135,7 +135,7 @@ Adicionar registros em ordem cronológica. Incrementar o último ID e usá-lo co
 
 **30/12/2026 · A1 · Metadados da skill setup** — Estado `feito`. Base `main` em `3ee41d4`, Windows com Git Bash, Claude Code 2.1.357, Python 3.13.4 e PyYAML 6.0.3.
 
-- **Entregue** — descrição entre aspas em [setup/SKILL.md](../plugins/kit/skills/setup/SKILL.md#L3), com o mesmo texto e as demais linhas intactas. Checagem nova em `g_estaticas` de [run-tests.sh](../tests/run-tests.sh#L3081), que acusa valor de cabeçalho sem aspas com `: `, ` #` ou `:` no fim em skills e agentes dos dois plugins. Usa só awk, sem dependência nova na CI, e não substitui um analisador YAML completo. As âncoras para `run-tests.sh` nos documentos foram ajustadas às novas linhas.
+- **Entregue** — descrição entre aspas em [setup/SKILL.md](../plugins/kit/skills/setup/SKILL.md#L3), com o mesmo texto e as demais linhas intactas. Checagem nova em `g_estaticas` de [run-tests.sh](../tests/run-tests.sh#L3110), que acusa valor de cabeçalho sem aspas com `: `, ` #` ou `:` no fim em skills e agentes dos dois plugins. Usa só awk, sem dependência nova na CI, e não substitui um analisador YAML completo. As âncoras para `run-tests.sh` nos documentos foram ajustadas às novas linhas.
 - **Evidência** — o teste do roteiro falhou antes da edição com `mapping values are not allowed here` e passou depois nas 11 skills e nos 10 agentes. `claude plugin validate plugins/kit --strict --json` sem erros nem avisos. A checagem nova falha com os arquivos de `HEAD` e passa com os atuais. `--changed`, antes de alterar o runner, teve 31 sucessos e 0 falhas.
 - **Suíte completa** — 1226 passaram e 1 falhou em 885 s. A falha foi `fork: Resource temporarily unavailable` em um caso de `guard-bash.sh` (script baixado e executado com `sudo`). O grupo `guard-bash.sh`, repetido sozinho, passou nos 402 casos, inclusive nesse. A suíte inteira não foi repetida. Dois casos de symlink foram pulados por falta de suporte no sistema.
 - **Faltou** — invocação real de `/kit:setup`, prevista em A8. Linux e macOS não foram testados. O `CHANGELOG` fica para a entrega da fase. O validador também aponta licença e ícone ausentes para o diretório oficial, fora da trilha obrigatória. Sem revisão independente, commit ou publicação.
@@ -145,7 +145,7 @@ Adicionar registros em ordem cronológica. Incrementar o último ID e usá-lo co
 
 **30/12/2026 · A2 · Permissões por caminho em map e drift** — Estado `feito`. Base `main` em `3ee41d4` com A1 sem commit, Windows com Git Bash, Claude Code 2.1.357. Sessões reais autorizadas pelo usuário.
 
-- **Entregue** — removidas as seis regras `Write(caminho)` de [map](../plugins/kit/skills/map/SKILL.md#L6) e a de [drift](../plugins/kit/skills/drift/SKILL.md#L6), com todas as `Edit(caminho)` mantidas. A asserção literal virou uma [verificação de escopo](../tests/run-tests.sh#L3131) em todas as skills do `kit`: lista exata em `map` e `drift`, nenhuma regra de escrita nas outras. O teste de permissões ganhou 12 casos, com o `allowed-tools` lido das skills reais. `design.md` e `CONTRIBUTING.md` atualizados.
+- **Entregue** — removidas as seis regras `Write(caminho)` de [map](../plugins/kit/skills/map/SKILL.md#L6) e a de [drift](../plugins/kit/skills/drift/SKILL.md#L6), com todas as `Edit(caminho)` mantidas. A asserção literal virou uma [verificação de escopo](../tests/run-tests.sh#L3160) em todas as skills do `kit`: lista exata em `map` e `drift`, nenhuma regra de escrita nas outras. O teste de permissões ganhou 12 casos, com o `allowed-tools` lido das skills reais. `design.md` e `CONTRIBUTING.md` atualizados.
 - **Asserções locais** — suíte completa com 1228 sucessos e 0 falhas em 770 s. A verificação de escopo acusou as cinco alterações de prova (regra a menos, regra ampla, `Write` sem caminho, `Write(caminho)` e `Edit` em outra skill) e os arquivos de `HEAD`. Depois da suíte só mudaram os dois scripts de teste ao vivo e documentos.
 - **Ensaios reais** — `run-permissions-live-test.sh` em modo padrão com Haiku, 19 de 19. `Write` e `Edit` liberados em `docs/codemap*.md`, na raiz e em repositório filho, e em `DRIFT.md`. Destinos alheios negados. O mesmo teste com os arquivos de `HEAD` deu resultado igual, logo as regras removidas não tinham efeito. `run-drift-live-test.sh`, 11 de 11.
 - **Falhas no caminho** — as primeiras execuções acusaram 12 casos de permissão e 1 de drift por defeito dos verificadores (conversão de caminho do Git Bash, caminho relativo e barra invertida). Corrigidos e repetidos do início ao fim.
@@ -185,6 +185,16 @@ Adicionar registros em ordem cronológica. Incrementar o último ID e usá-lo co
 - **Evidência** — grupo de checagens estáticas em cópia temporária sem Git, 36 sucessos e 0 falhas. A contraprova da própria suíte detecta comando desconhecido em linha, no meio da linha, em bloco e em arquivo auxiliar. A suíte completa não foi repetida: desde a de S07 só mudaram essa checagem e documentos.
 - **Limite** — a checagem é mais larga que o Claude Code (acusa também `!` colado em outro caractere, que ele não executa). O carregamento real de `fix`, `hunt` e `map` não foi repetido; `run-skills-live-test.sh` fica para A8. Efeito do evento desconhecido em `hooks.json` de plugin, em versão antiga, não está documentado nem foi testado. CI ainda não rodou com a mudança. Sem revisão independente, commit ou publicação.
 - **Próximo passo** — A6, pelos hooks de `PostToolUse`.
+
+### S09
+
+**30/12/2026 · A6 · Ordem de formatação e avisos** — Estado `feito`. Base `main` em `6901b89`, Windows com Git Bash, Claude Code 2.1.357.
+
+- **Problema confirmado** — `format.sh` e `advise.sh` eram dois hooks do mesmo evento, que [rodam em paralelo](https://code.claude.com/docs/en/hooks). Rodando os dois scripts juntos com um formatter que insere uma linha, o aviso citou a linha 2 e o arquivo final a tinha na 3.
+- **Entregue** — [post-edit.sh](../plugins/kit/scripts/post-edit.sh), único hook de `PostToolUse`, roda o formatter e depois o aviso. Formatter que falha mantém exit 2, com o erro e os avisos juntos no stderr. O formatter é interrompido em 60 s, com os processos filhos; o hook tem 80 s, porque o Claude Code descarta a saída de hook que estoura o tempo. `format.sh` e `advise.sh` não mudaram.
+- **Testes** — suíte completa com 1263 sucessos e 0 falhas em 867 s. Novos: 8 casos em `post-edit.json` (linha final, linha removida, falha, formatter ausente, limite, sem formatter, nenhuma regra, sem `kit.json`), dois arquivos em paralelo sem repetir aviso, registro e tempos no `hooks.json`, e `post-edit.sh` sem jq. Validação estrita do plugin aprovada.
+- **Limite** — tudo com entrada simulada; nenhuma sessão real editou arquivo com o hook novo, o que fica para A8. Custo medido de cerca de 0,4 s a mais por edição no Git Bash (uma execução de cada). A interrupção do formatter não foi testada com programa nativo do Windows, só com processo do Git Bash. Linux e macOS não testados. Sem revisão independente, commit ou publicação.
+- **Próximo passo** — A7, pelo `guard.mjs`.
 
 ## O que registrar ao final de cada sessão
 

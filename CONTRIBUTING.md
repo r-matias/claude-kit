@@ -20,7 +20,7 @@ claude-kit/
 │   ├── skills/design/{passos.md,visual.md}  # passos da /kit:design (lidos com Read, sem variável de skill) e o bloco de direção visual
 │   ├── agents/{investigator,code-reviewer,spec-reviewer,plan-reviewer,security-reviewer,ui-reviewer,drift-checker,test-writer,mapper,map-verifier}.md
 │   ├── hooks/hooks.json
-│   ├── scripts/{lib.sh,guard-bash.sh,guard-files.sh,format.sh,advise.sh,verify-gate.sh,session-context.sh,pre-compact.sh,notify.sh}
+│   ├── scripts/{lib.sh,guard-bash.sh,guard-files.sh,post-edit.sh,format.sh,advise.sh,verify-gate.sh,session-context.sh,pre-compact.sh,notify.sh}
 │   ├── scripts/{inventory.sh,merge-json.sh}   # apoio do /kit:init, não são hooks
 │   ├── scripts/setup.sh                 # apoio do /kit:setup e do /kit:init: dependências, plataforma, grupos de permissão, guards, LSP e planos parados
 │   ├── scripts/map-partition.sh         # apoio do /kit:map e do /kit:init: unidades de mapeamento e estado do codemap

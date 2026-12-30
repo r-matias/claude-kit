@@ -1,0 +1,32 @@
+{
+  "script": "post-edit.sh",
+  "defaults": {
+    "tool": "Edit", "file": "src/core/rules.ts",
+    "kit": { "diff_deny": [ { "pattern": "^// @ts-ignore", "files": ["**/*.ts"], "level": "warn", "message": "Supressão nova." } ] },
+    "files": { "src/core/rules.ts": "export const r = 1;\n" },
+    "edit": { "src/core/rules.ts": "export const r = 1;\n// @ts-ignore\n" }
+  },
+  "cases": [
+    { "name": "post-edit: aviso cita a linha depois do formatter, uma vez so",
+      "kit": { "format": { "**/*.ts": "grep -v '^import x;' {files} >t.tmp; { echo 'import x;'; cat t.tmp; } >{files}" } },
+      "json_check": ".hookSpecificOutput.additionalContext == \"[kit] Supressão nova. | editado: src/core/rules.ts | linhas novas: 3\"",
+      "repeat_empty": true },
+    { "name": "post-edit: linha que o formatter remove nao gera aviso",
+      "kit": { "format": { "**/*.ts": "grep -v ts-ignore {files} >t.tmp; cat t.tmp >{files}" } }, "stdout_empty": true },
+    { "name": "post-edit: formatter que falha sai 2 com o erro e o aviso no stderr",
+      "kit": { "format": { "**/*.ts": "echo erro de formatacao; false" } }, "exit": 2, "stdout_empty": true,
+      "stderr_order": ["kit format: falhou em src/core/rules.ts", "erro de formatacao", "[kit] Supressão nova."] },
+    { "name": "post-edit: formatter ausente sai 2 e o aviso nao se perde",
+      "kit": { "format": { "**/*.ts": "formatter-que-nao-existe {files}" } }, "exit": 2, "stdout_empty": true,
+      "stderr_order": ["formatter-que-nao-existe", "linhas novas: 2"] },
+    { "name": "post-edit: formatter acima do limite e interrompido e o aviso sai",
+      "env": { "KIT_FORMAT_TIMEOUT": "1" },
+      "kit": { "format": { "**/*.ts": "sleep 30; echo tarde >tarde.txt" } }, "exit": 2, "stdout_empty": true,
+      "stderr_order": ["kit format: passou de 1s", "[kit] Supressão nova."], "after": { "absent": ["tarde.txt"] } },
+    { "name": "post-edit: sem formatter para o arquivo, o aviso sai igual",
+      "kit": { "format": { "**/*.py": "false" } },
+      "json_check": ".hookSpecificOutput.additionalContext | endswith(\"linhas novas: 2\")" },
+    { "name": "post-edit: nenhuma regra e nenhum formatter aplicavel nao gera saida", "file": "README.md", "edit": { "README.md": "// @ts-ignore\n" } },
+    { "name": "post-edit: sem kit.json nao gera saida", "file": "__NOKIT__/notes.md" }
+  ]
+}

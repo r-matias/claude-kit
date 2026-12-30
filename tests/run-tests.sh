@@ -316,7 +316,7 @@ run_case() {
       gcmd="${gcmd//__PROJ__/$(native_path "$base")}"
       input="$(jq -cn --arg c "$gcmd" --arg d "$cwd" --arg m "$c_mode" --arg t "$gtool" \
         '{hook_event_name: "PreToolUse", tool_name: $t, tool_input: {command: $c}, cwd: $d} + (if $m == "" then {} else {permission_mode: $m} end)')" ;;
-    guard-files.sh | format.sh | advise.sh)
+    guard-files.sh | format.sh | advise.sh | post-edit.sh)
       # raw_file vai como esta (relativo, com .., //); file e juntado ao caminho do projeto.
       if [ "$has_raw" = "true" ]; then
         file="$c_raw"
@@ -465,7 +465,7 @@ if [ -z "$FILTER" ] || [[ "sem jq" == *"$FILTER"* ]]; then
       nojq_guard "guard-bash.sh sem jq bloqueia instalação com algo junto: $c" guard-bash.sh "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$c\"}}" 2
     done
     nojq_guard "guard-bash.sh sem jq bloqueia a instalação citada só na descrição" guard-bash.sh "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"rm -rf /\",\"description\":\"\\\"command\\\":\\\"$JQ_INSTALL\\\"\"}}" 2
-    for s in format.sh verify-gate.sh advise.sh pre-compact.sh notify.sh; do
+    for s in format.sh post-edit.sh verify-gate.sh advise.sh pre-compact.sh notify.sh; do
       out="$(printf '%s' '{"cwd":"."}' | PATH="$NOJQ_PATH" "$BASH_BIN" "$SCRIPTS/$s" 2>"$TMP_ALL/nojq.err")"
       code=$?
       if [ "$code" = "0" ] && [ -z "$out" ] && [ ! -s "$TMP_ALL/nojq.err" ]; then
@@ -503,6 +503,14 @@ if [ -z "$FILTER" ] || [[ "forma shell" == *"$FILTER"* ]]; then
   bad_form="$(jq -r '.hooks[][].hooks[] | select(has("args") or .shell != "bash"
     or (.command | test("^bash \"\\$\\{CLAUDE_PLUGIN_ROOT\\}/scripts/[a-z-]+\\.sh\"( --plan-only)?$") | not)) | .command' "$HOOKS" | tr -d '\r')"
   if [ -z "$bad_form" ]; then ok "hooks.json: forma shell, shell bash, sem args"; else ko "hooks.json: forma shell, shell bash, sem args" "$bad_form"; fi
+
+  # Pos-edicao num hook so: dois hooks do mesmo evento rodam em paralelo e o aviso leria o arquivo antes
+  # do formatter. O limite do formatter precisa caber no timeout do hook com folga para o aviso.
+  fmt_limit="$(sed -n 's/^LIMIT="${KIT_FORMAT_TIMEOUT:-\([0-9]*\)}"$/\1/p' "$SCRIPTS/post-edit.sh" | tr -d '\r')"
+  if jq -e --argjson l "${fmt_limit:-999}" '.hooks.PostToolUse | length == 1 and .[0].matcher == "Edit|Write|MultiEdit" and (.[0].hooks | length == 1)
+    and (.[0].hooks[0].command | endswith("/post-edit.sh\"")) and .[0].hooks[0].timeout >= $l + 15' "$HOOKS" >/dev/null; then
+    ok "hooks.json: pós-edição num hook só, com folga sobre o limite do formatter"
+  else ko "hooks.json: pós-edição num hook só, com folga sobre o limite do formatter" "$(jq -c '.hooks.PostToolUse' "$HOOKS") limite=$fmt_limit"; fi
 
   # No Windows, a forma shell roda pelo Git Bash que o Claude Code localiza, nao por busca no PATH.
   # Simula isso chamando o bash.exe do Git pelo caminho com um PATH sem nenhum bash.
@@ -2058,6 +2066,27 @@ if [ -z "$FILTER" ] || [[ "guardas" == *"$FILTER"* ]]; then
     ok "advise: diff_deny warn não repete a linha deslocada e avisa a segunda"
   else ko "advise: diff_deny warn não repete a linha deslocada e avisa a segunda" "1='$out1' 2='$out2' 3='$out3' err='$(head -c 300 "$TMP_ALL/adv-dd.err")'"; fi
 
+  # Dois arquivos editados ao mesmo tempo na mesma sessao: cada um avisa a propria linha final, e a
+  # repeticao nao avisa de novo.
+  G="$TMP_ALL/post2"
+  mkdir -p "$G/.claude" "$G/tmp"
+  jq -n '{format: {"**/*.ts": "sleep 1; { echo topo; cat {files}; } >{files}.tmp; cat {files}.tmp >{files}"},
+    diff_deny: [{pattern: "@ts-ignore", files: ["**/*.ts"], level: "warn", message: "Supressão nova."}]}' >"$G/.claude/kit.json"
+  printf '// @ts-ignore\n' >"$G/a.ts"
+  printf 'x\n// @ts-ignore\n' >"$G/b.ts"
+  git_q init "$G"
+  for r in 1 2; do
+    for f in a b; do
+      jq -cn --arg f "$(native_path "$G/$f.ts")" --arg d "$(native_path "$G")" \
+        '{hook_event_name: "PostToolUse", session_id: "post2", tool_name: "Edit", tool_input: {file_path: $f}, cwd: $d}' |
+        TMPDIR="$G/tmp" "$TBASH" "$SCRIPTS/post-edit.sh" >"$G/$f.out$r" 2>"$G/$f.err$r" &
+    done
+    wait
+  done
+  if grep -qF 'editado: a.ts | linhas novas: 2"' "$G/a.out1" && grep -qF 'editado: b.ts | linhas novas: 3"' "$G/b.out1" &&
+    [ "$(cat "$G"/*.out2 "$G"/*.err1 "$G"/*.err2 | wc -c | tr -d ' ')" = "0" ]; then ok "post-edit: dois arquivos em paralelo avisam a linha final, sem repetir"
+  else ko "post-edit: dois arquivos em paralelo avisam a linha final, sem repetir" "$(cat "$G"/*.out? "$G"/*.err? | head -c 500)"; fi
+
   # verify-gate com 2000 arquivos nao rastreados: uma chamada de kit_kit_roots por pasta e
   # source_globs lido uma vez. Nome com & e apostrofo chega intacto no {files}.
   G="$(mktemp -d "$TMP_ALL/big.XXXXXX")"
@@ -3450,7 +3479,9 @@ groups_for_file() {
     plugins/kit/scripts/guard-files.sh) echo "fx:guard-files*.json $hooks guardas" ;;
     plugins/kit/scripts/verify-gate.sh) echo "fx:verify-gate*.json $hooks guardas" ;;
     plugins/kit/scripts/notify.sh) echo "fx:notify.json fx:verify-gate-notify.json notify $hooks" ;;
-    plugins/kit/scripts/format.sh | plugins/kit/scripts/advise.sh | plugins/kit/scripts/pre-compact.sh | plugins/kit/scripts/session-context.sh)
+    plugins/kit/scripts/format.sh | plugins/kit/scripts/advise.sh | plugins/kit/scripts/post-edit.sh)
+      local b="${1##*/}"; echo "fx:${b%.sh}.json fx:post-edit.json $hooks guardas" ;;
+    plugins/kit/scripts/pre-compact.sh | plugins/kit/scripts/session-context.sh)
       local b="${1##*/}"; echo "fx:${b%.sh}.json $hooks" ;;
     plugins/kit/scripts/ui.sh | plugins/kit/scripts/ui-capture.mjs | plugins/kit/scripts/ui-probe.js | plugins/kit/templates/ui-markers.txt | tests/ui/*) echo "interface" ;;
     plugins/kit/scripts/merge-json.sh) echo "apoio_init setup" ;;
@@ -3460,7 +3491,7 @@ groups_for_file() {
     plugins/kit/templates/*) echo "setup" ;;
     plugins/kit/scripts/wave-base.sh) echo "wave_base" ;;
     plugins/kit/scripts/*) echo "*" ;;
-    plugins/kit/hooks/hooks.json) echo "forma_shell" ;;
+    plugins/kit/hooks/hooks.json) echo "forma_shell fx:post-edit.json" ;;
     tests/fixtures/*.json) echo "fx:${1##*/}" ;;
     tests/adopt/*) echo "apoio_init" ;;
   esac
