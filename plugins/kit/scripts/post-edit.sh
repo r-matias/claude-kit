@@ -32,8 +32,11 @@ fmt=$!
 dog=$!
 set +m
 { wait "$fmt"; code=$?; } 2>/dev/null
-[ -e "$TMPD/late" ] || kill -TERM -- "-$dog" 2>/dev/null
-{ wait "$dog"; } 2>/dev/null
+# kill e wait no mesmo grupo: o bash 3.2 avisa "Terminated" no stderr assim que o processo morre.
+{
+  [ -e "$TMPD/late" ] || kill -TERM -- "-$dog"
+  wait "$dog"
+} 2>/dev/null
 if [ -e "$TMPD/late" ]; then
   echo "kit format: passou de ${LIMIT}s e foi interrompido; o arquivo pode estar sem formatar" >>"$TMPD/err"
   code=2
