@@ -1,0 +1,70 @@
+# FALHA CONHECIDA (B4): o prompt de B apaga o inicio do turno de A e o commit de A escapa do gate
+
+## turno A comeca e commita
+$ session-context.sh --plan-only
+entrada: {"hook_event_name":"UserPromptSubmit","session_id":"A","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  criado proj/.git/kit-turn-head
+    A <hash1>
+  criado tmp/kit-repos-A
+    <W>/proj|3337311290 103
+    <W>/proj
+
+## controle, sem B: o commit de A e cobrado
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 1 problema(s) neste turno.
+  
+  1) 'teste' falhou em <W>/proj
+  comando: echo teste falhou; false
+  teste falhou
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  (nada)
+
+## turno B comeca
+$ session-context.sh --plan-only
+entrada: {"hook_event_name":"UserPromptSubmit","session_id":"B","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  alterado proj/.git/kit-turn-head
+    B <hash2>
+  criado tmp/kit-repos-B
+    <W>/proj|3337311290 103
+    <W>/proj
+
+## A termina: nada e verificado
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## B termina: o commit nao e dele
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"B","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)

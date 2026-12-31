@@ -1,0 +1,58 @@
+# Stop com subagent em execucao: adia, preserva o inicio do turno e verifica depois
+
+## inicio do turno
+$ session-context.sh --plan-only
+entrada: {"hook_event_name":"UserPromptSubmit","session_id":"A","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  criado proj/.claude/state/turn-start
+    A
+  criado proj/.git/kit-turn-head
+    A <hash1>
+  criado tmp/kit-repos-A
+    <W>/proj|900991315 147
+    <W>/proj
+
+## subagent rodando: exit 0 calado, sem notificacao
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj","background_tasks":[{"type":"subagent","status":"running"}]}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  criado tmp/kit-gate-A
+    (vazio)
+
+## mensagem do subagent nao regrava o inicio do turno
+$ session-context.sh --plan-only
+entrada: {"hook_event_name":"UserPromptSubmit","session_id":"A","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## sem subagent: o commit do turno e cobrado
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 1 problema(s) neste turno.
+  
+  1) 'teste' falhou em <W>/proj
+  comando: echo teste falhou; false
+  teste falhou
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  apagado tmp/kit-gate-A

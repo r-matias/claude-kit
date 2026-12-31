@@ -1,0 +1,65 @@
+# Stop liberado notifica e consome o turn-start; bloqueado, nao
+$ session-context.sh --plan-only
+entrada: {"hook_event_name":"UserPromptSubmit","session_id":"A","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  criado proj/.claude/state/turn-start
+    A
+  criado proj/.git/kit-turn-head
+    A <hash1>
+  criado tmp/kit-repos-A
+    <W>/proj|653517537 161
+    <W>/proj
+
+## bloqueado
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 1 problema(s) neste turno.
+  
+  1) 'teste' falhou em <W>/proj
+  comando: test ! -e src/quebra.ts
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  (nada)
+
+## liberado
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":true,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  notify: run: notify-send -a 'Claude Code' -- 'Claude Code' '✅ proj (main): concluído em <tempo>'
+disco:
+  apagado proj/.claude/state/turn-start
+
+## Notification com notify.waiting
+$ notify.sh
+entrada: {"hook_event_name":"Notification","session_id":"A","message":"precisa de permissao","notification_type":"permission_prompt","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  notify: run: notify-send -a 'Claude Code' -- 'Claude Code' '⏳ proj: precisa de permissao'
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## Notification sem notify no kit.json
+$ notify.sh
+entrada: {"hook_event_name":"Notification","session_id":"A","message":"precisa de permissao","notification_type":"permission_prompt","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)

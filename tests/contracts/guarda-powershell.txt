@@ -1,0 +1,56 @@
+# PreToolUse/PowerShell: mesmas respostas do guarda de Bash
+
+## sem decisao
+$ guard-pwsh.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"PowerShell","tool_input":{"command":"Get-ChildItem src"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## deny
+$ guard-pwsh.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"PowerShell","tool_input":{"command":"Remove-Item -Recurse -Force /"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: remocao recursiva em '/' bloqueada (fora do projeto, raiz, home ou alvo nao resolvivel). Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## ask do grupo push
+$ guard-pwsh.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"PowerShell","tool_input":{"command":"git push origin main"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"kit: git push pede confirmacao (grupo push)."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## ask do grupo push vira deny em bypassPermissions
+$ guard-pwsh.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"PowerShell","tool_input":{"command":"git push origin main"},"cwd":"<W>/proj","permission_mode":"bypassPermissions"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: git push pela ferramenta PowerShell bloqueado em bypassPermissions (grupo push, sem como confirmar). Rode manualmente. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## entrada truncada
+$ guard-pwsh.sh
+entrada: {"tool_name":"PowerShell"
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit: entrada do hook vazia ou ilegível; chamada bloqueada
+disco:
+  (nada)

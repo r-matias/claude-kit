@@ -1,0 +1,63 @@
+# FALHA CONHECIDA (B4): A retoma da compactacao com o snapshot gravado por B
+
+## A compacta (auto)
+$ pre-compact.sh
+entrada: {"hook_event_name":"PreCompact","session_id":"A","trigger":"auto","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  criado proj/.claude/state/kit-snapshot.md
+    Snapshot do kit em <data hora> (gatilho: auto).
+    
+    ### proj (branch: main)
+    Modificados: nenhum
+    Staged: nenhum
+  criado tmp/kit-repos-A
+    <W>/proj|3586053867 3
+    <W>/proj
+
+## B compacta (manual)
+$ pre-compact.sh
+entrada: {"hook_event_name":"PreCompact","session_id":"B","trigger":"manual","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  alterado proj/.claude/state/kit-snapshot.md
+    Snapshot do kit em <data hora> (gatilho: manual).
+    
+    ### proj (branch: main)
+    Modificados: 
+    src/app.ts
+    Staged: nenhum
+  criado tmp/kit-repos-B
+    <W>/proj|3586053867 3
+    <W>/proj
+
+## A recebe o snapshot manual de B
+$ session-context.sh
+entrada: {"hook_event_name":"SessionStart","session_id":"A","source":"compact","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  ## Contexto do kit
+  Branch: main
+  
+  Alterados (git status --short, ate 30):
+   M src/app.ts
+  
+  ## Estado salvo antes da compactação
+  Snapshot do kit em <data hora> (gatilho: manual).
+  
+  ### proj (branch: main)
+  Modificados: 
+  src/app.ts
+  Staged: nenhum
+stderr:
+  (vazio)
+disco:
+  (nada)

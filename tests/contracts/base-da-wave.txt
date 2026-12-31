@@ -1,0 +1,80 @@
+# wave-base.sh: hash da arvore sem tocar no index, diff entre bases e uso errado
+$ wave-base.sh .
+exit: 0
+stdout:
+  <hash1>
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## alterado e nao rastreado entram, ignorado nao
+$ wave-base.sh .
+exit: 0
+stdout:
+  <hash2>
+stderr:
+  (vazio)
+disco:
+  (nada)
+$ wave-base.sh diff . <hash1> <hash2>
+exit: 0
+stdout:
+  diff --git a/src/app.ts b/src/app.ts
+  index 8a6e397..2395415 100644
+  --- a/src/app.ts
+  +++ b/src/app.ts
+  @@ -1 +1,2 @@
+   um
+  +dois
+  diff --git a/src/novo.ts b/src/novo.ts
+  new file mode 100644
+  index 0000000..745c683
+  --- /dev/null
+  +++ b/src/novo.ts
+  @@ -0,0 +1 @@
+  +novo
+stderr:
+  (vazio)
+disco:
+  (nada)
+$ wave-base.sh diff . HEAD <hash2> --name-only
+exit: 0
+stdout:
+  src/app.ts
+  src/novo.ts
+stderr:
+  (vazio)
+disco:
+  (nada)
+git status --short:
+   M src/app.ts
+  ?? src/novo.ts
+
+## uso errado
+$ wave-base.sh diff . main HEAD
+exit: 1
+stdout:
+  (vazio)
+stderr:
+  kit: 'main' nao e hash nem HEAD; uso: wave-base.sh diff <pasta> <base|HEAD> <agora> [--name-only]
+disco:
+  (nada)
+$ wave-base.sh diff .
+exit: 1
+stdout:
+  (vazio)
+stderr:
+  uso: wave-base.sh diff <pasta> <base|HEAD> <agora> [--name-only]
+disco:
+  (nada)
+
+## fora de repositorio
+$ wave-base.sh .
+exit: 1
+stdout:
+  (vazio)
+stderr:
+  kit: . não está num repositório git
+disco:
+  (nada)

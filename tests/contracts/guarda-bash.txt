@@ -1,0 +1,141 @@
+# PreToolUse/Bash: sem decisao, deny e ask com exit 0, entrada ilegivel com exit 2
+
+## sem decisao: saida vazia
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"ls src"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## push comum: quem pergunta e a permissao do settings, nao o guarda
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"git push origin main"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## deny
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"rm -rf /"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: rm -rf em '/' bloqueado (fora do projeto, raiz, home ou alvo nao resolvivel). Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## ask
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"git checkout -- src/app.ts"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"kit: git checkout -- <caminho> descarta alteracoes nao commitadas sem volta, inclusive as que voce nao fez nesta sessao. Confirme so se nada ali precisa ser mantido; senao, use git stash."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## ask vira deny em bypassPermissions
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"git checkout -- src/app.ts"},"cwd":"<W>/proj","permission_mode":"bypassPermissions"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: git checkout -- <caminho> bloqueado em bypassPermissions (descarta alteracoes nao commitadas sem volta e nao ha como confirmar). Use git stash ou rode manualmente. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## ask seguido de trecho negado: o deny ganha
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"git checkout -- src/app.ts && rm -rf /"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: rm -rf em '/' bloqueado (fora do projeto, raiz, home ou alvo nao resolvivel). Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## escrita pelo shell em caminho protegido
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"echo x > gen/a.ts"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: gen/a.ts casa protected_paths (gen/**) do kit.json. Gere um arquivo novo ou edite manualmente. Se este arquivo não é segredo, adicione o caminho em guards.allow_write no .claude/kit.json. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## leitura de segredo com o grupo segredos
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"cat .env"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: leitura de segredo ('.env') pelo shell bloqueada (grupo segredos). Quem usa o valor e o script do projeto, que carrega o arquivo (node --env-file, docker compose --env-file); o Claude nao le o conteudo. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## sem comando na entrada
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## entrada truncada
+$ guard-bash.sh
+entrada: {"tool_name":"Bash"
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit: entrada do hook vazia ou ilegível; chamada bloqueada
+disco:
+  (nada)
+
+## entrada vazia
+$ guard-bash.sh
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit: entrada do hook vazia ou ilegível; chamada bloqueada
+disco:
+  (nada)
+
+## kit.json invalido: comando sem escrita passa, escrita e negada
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"ls src"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"echo x > src/app.ts"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: <W>/proj/.claude/kit.json não é JSON válido; protected_paths e guards não podem ser conferidos. Corrija o kit.json (jq . mostra o erro) e tente de novo. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)

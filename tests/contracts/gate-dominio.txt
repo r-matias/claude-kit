@@ -1,0 +1,105 @@
+# Stop: key_parity, coupled_changes e diff_deny na mesma mensagem; o que o kit-skip libera
+
+## todas as falhas numa mensagem
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 4 problema(s) neste turno.
+  
+  1) 'teste' falhou em <W>/proj
+  comando: test ! -e src/quebra.ts || { echo teste falhou; exit 1; }
+  teste falhou
+  
+  2) [key_parity] Traducao faltando.
+    b falta em en.json
+  
+  3) [coupled_changes] Codigo pede manual.
+    disparado por: src/app.ts, src/quebra.ts
+    esperado também alteração em: docs/**
+    dica: docs/manual.md
+    Se a regra realmente não se aplica a esta mudança, grave uma linha de justificativa em .claude/kit-skip (fica registrada).
+  
+  4) [diff_deny] Pendencia nova.
+    src/app.ts:2: TODO dois
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  criado tmp/kit-repos-A
+    <W>/proj|2172239688 422
+    <W>/proj
+
+## kit-skip libera so coupled_changes e diff_deny, e fica guardado enquanto o resto falha
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 2 problema(s) neste turno.
+  
+  1) 'teste' falhou em <W>/proj
+  comando: test ! -e src/quebra.ts || { echo teste falhou; exit 1; }
+  teste falhou
+  
+  2) [key_parity] Traducao faltando.
+    b falta em en.json
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  (nada)
+
+## sem outra falha: kit-skip consumido e registrado no log
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  apagado proj/.claude/kit-skip
+  criado proj/.claude/kit-skip.log
+    - <data hora> — Regra nao se aplica: renomeacao. — liberado: Codigo pede manual.;Pendencia nova.
+  criado proj/.git/kit-verify-<raiz>
+    <hash1>
+
+## kit-skip vazio nao libera
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 2 problema(s) neste turno.
+  
+  1) [coupled_changes] Codigo pede manual.
+    disparado por: src/app.ts
+    esperado também alteração em: docs/**
+    dica: docs/manual.md
+    .claude/kit-skip está vazio: escreva uma linha de justificativa para liberar.
+  
+  2) [diff_deny] Pendencia nova.
+    src/app.ts:2: TODO dois
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  (nada)
+
+## nenhuma regra violada: o kit-skip e consumido mesmo assim
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  apagado proj/.claude/kit-skip
+  alterado proj/.claude/kit-skip.log
+    - <data hora> — Regra nao se aplica: renomeacao. — liberado: Codigo pede manual.;Pendencia nova.
+    - <data hora> — Justificativa sem uso. — liberado: nenhuma regra violada
+  alterado proj/.git/kit-verify-<raiz>
+    <hash2>

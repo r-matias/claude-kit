@@ -1,0 +1,115 @@
+# Stop: comandos com {files}, bloqueio com exit 2 e continuacao com systemMessage
+
+## nada alterado: nenhum comando roda
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  criado tmp/kit-repos-A
+    <W>/proj|268782176 276
+    <W>/proj
+
+## verde: {files} recebe os alterados que existem, citados; sql nao tem arquivo e nao roda
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  criado proj/.git/kit-verify-<raiz>
+    <hash1>
+  criado proj/rodou.log
+    [src/app.ts]
+    [src/com espaco.ts]
+    [src/d'agua & cia.ts]
+
+## mesmo estado: o cache evita rodar de novo
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## vermelho: exit 2 com a mensagem no stderr
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 1 problema(s) neste turno.
+  
+  1) 'teste' falhou em <W>/proj
+  comando: test ! -e src/quebra.ts || { echo teste falhou; exit 1; }
+  teste falhou
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  alterado proj/rodou.log
+    [src/app.ts]
+    [src/com espaco.ts]
+    [src/d'agua & cia.ts]
+    [src/app.ts]
+    [src/com espaco.ts]
+    [src/d'agua & cia.ts]
+    [src/quebra.ts]
+
+## passada seguinte ao bloqueio, ainda vermelha: exit 0, systemMessage no stdout
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":true,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"systemMessage":"kit verify-gate: 1 problema(s) continuam depois da tentativa de correção; o turno terminou com a verificação vermelha.\n\n1) 'teste' falhou em <W>/proj\ncomando: test ! -e src/quebra.ts || { echo teste falhou; exit 1; }\nteste falhou"}
+stderr:
+  (vazio)
+disco:
+  alterado proj/rodou.log
+    [src/app.ts]
+    [src/com espaco.ts]
+    [src/d'agua & cia.ts]
+    [src/app.ts]
+    [src/com espaco.ts]
+    [src/d'agua & cia.ts]
+    [src/quebra.ts]
+    [src/app.ts]
+    [src/com espaco.ts]
+    [src/d'agua & cia.ts]
+    [src/quebra.ts]
+
+## passada seguinte ao bloqueio, corrigida: exit 0 sem saida
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":true,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## kit.json invalido bloqueia
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 1 problema(s) neste turno.
+  
+  1) kit.json inválido em <W>/proj: nenhuma verificação desta pasta pôde rodar. Corrija o arquivo (jq . .claude/kit.json mostra o erro).
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  alterado tmp/kit-repos-A
+    <W>/proj|1538518282 6
+    <W>/proj

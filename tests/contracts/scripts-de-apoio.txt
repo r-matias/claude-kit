@@ -1,0 +1,155 @@
+# Scripts chamados pelas skills: codigos de saida, saida e arquivos gravados
+
+## uso errado
+$ setup.sh
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  uso: setup.sh check | status | groups | permissions <grupos> <proposta.json> | guards [kit.json] | lsp [pasta] | plans [pasta] | alerts [pasta]
+disco:
+  (nada)
+$ ui.sh
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  uso: ui.sh status [pasta] | capture [--kit <kit.json>] [--name <nome>] [--routes <a,b>] [--probe-only] [--steps <json | arquivo>] [--attach <url> [--match <trecho>]] [--serve <pasta>] [--out <pasta>]
+disco:
+  (nada)
+$ merge-json.sh
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  uso: merge-json.sh [--preview|--apply] <existente.json> <proposta.json>
+disco:
+  (nada)
+$ map-partition.sh --nada
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  uso: map-partition.sh [--root <pasta>] [--status] [--path <subpasta>] [--since [<repo>=]<commit>]...
+disco:
+  (nada)
+
+## setup.sh guards com entrada ignorada
+$ setup.sh guards
+exit: 1
+stdout:
+  ignorado: guards.allow_write "**" — glob largo demais; liste o caminho exato
+  inválido: permissions.groups "nada" desconhecido
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## map-partition.sh
+$ map-partition.sh
+exit: 0
+stdout:
+  {
+    "root": "<W>/proj",
+    "primary": ".",
+    "repos": [
+      {
+        "repo": ".",
+        "path": "<W>/proj",
+        "commit": "<hash1>"
+      }
+    ],
+    "limits": {
+      "unit_max_files": 150,
+      "unit_max_loc": 20000,
+      "max_agents": 30,
+      "parallel": 8
+    },
+    "units": [
+      {
+        "repo": ".",
+        "unit": "src",
+        "paths": [
+          "**"
+        ],
+        "file_count": 1,
+        "loc": 1,
+        "manifests": [],
+        "changed": false,
+        "changed_files": 0
+      }
+    ],
+    "totals": {
+      "units": 1,
+      "files": 1,
+      "loc": 1,
+      "agents": 4,
+      "changed": null
+    }
+  }
+stderr:
+  (vazio)
+disco:
+  (nada)
+$ map-partition.sh --status
+exit: 1
+stdout:
+  codemap: ausente
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## merge-json.sh: so acrescenta, com backup
+$ merge-json.sh --apply .claude/settings.json ../tmp/proposta.json
+exit: 0
+stdout:
+  gravado: .claude/settings.json (backup em .claude/settings.json.bak-kit-<data>)
+  conflito: .model mantido "meu" (o kit propunha "outro")
+stderr:
+  (vazio)
+disco:
+  alterado proj/.claude/settings.json
+    {
+      "permissions": {
+        "allow": [
+          "Bash(ls *)",
+          "Bash(pwd)"
+        ]
+      },
+      "model": "meu"
+    }
+  criado proj/.claude/settings.json.bak-kit-<data>
+    {"permissions":{"allow":["Bash(ls *)"]},"model":"meu"}
+
+## merge-json.sh: segunda vez nao muda nada
+$ merge-json.sh --apply .claude/settings.json ../tmp/proposta.json
+exit: 0
+stdout:
+  sem mudança: .claude/settings.json
+  conflito: .model mantido "meu" (o kit propunha "outro")
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## merge-json.sh: settings.local.json recusado
+$ merge-json.sh --apply .claude/settings.local.json ../tmp/proposta.json
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  merge-json: .claude/settings.local.json é configuração pessoal; o kit não altera
+disco:
+  (nada)
+
+## merge-json.sh --check acusa perda
+$ merge-json.sh --check .claude/settings.json ../tmp/proposta.json
+exit: 1
+stdout:
+  (vazio)
+stderr:
+  $.permissions.allow[]: item removido "Bash(ls *)"
+  $.model: "meu" -> "outro"
+disco:
+  (nada)

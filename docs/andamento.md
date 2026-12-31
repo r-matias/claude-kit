@@ -2,17 +2,17 @@
 
 ## Retomada
 
-**Próxima tarefa — [B1 · Registrar contratos e criar testes de caracterização](implementacao/02-nucleo.md#b1).** A fase 1 (A1 a A8) está publicada como `kit` 0.10.17 e `ts-lsp` 0.1.2 ([S12](#s12)). Começar pelo levantamento de entradas, saídas, códigos de retorno e efeitos em disco dos scripts.
+**Próxima tarefa — [B2 · Centralizar raízes, caminhos e configuração](implementacao/02-nucleo.md#b2).** B1 está feito ([S13](#s13)). Começar por [contratos.md](contratos.md) e pelos casos `configuracao-em-cadeia` e `conhecida-b2-segredos-no-filho`. Os cenários do aceite de B2 ainda sem transcrição (worktree, symlink, caminho com espaço e acento) entram nela antes de mexer na `lib.sh`.
 
-| Ponto de controle | Último registro, em [S12](#s12) |
+| Ponto de controle | Último registro, em [S13](#s13) |
 | --- | --- |
-| Base conferida | `main` em `598cc92`, tag `v0.10.17`, `kit` 0.10.17, `ts-lsp` 0.1.2. Conferir o HEAD atual antes de editar. |
-| Concluído | Fase 0 e fase 1. [Resultados da análise](plano-claude-code-codex.md#evidência-da-análise) e registros de [A1](#s04), [A2](#s05), [A3](#s06), [A4](#s07), [A5](#s08), [A6](#s09), [A7](#s10) e [A8](#s11). |
+| Base conferida | `main` em `d76ea17`, scripts iguais aos da tag `v0.10.17`, `kit` 0.10.17, `ts-lsp` 0.1.2. Conferir o HEAD atual antes de editar. |
+| Concluído | Fase 0, fase 1 e [B1](#s13). [Resultados da análise](plano-claude-code-codex.md#evidência-da-análise) e registros de [A1](#s04), [A2](#s05), [A3](#s06), [A4](#s07), [A5](#s08), [A6](#s09), [A7](#s10) e [A8](#s11). |
 | Em andamento | Nenhuma. |
-| Alterações sem commit deste trabalho | Nenhuma. Tudo da fase 1 está em `origin/main` e na tag. `CLAUDE.md` é local e ignorado pelo Git neste checkout. |
+| Alterações sem commit deste trabalho | Nenhuma. B1 está em commit local na `main`, sem push. `CLAUDE.md` é local e ignorado pelo Git neste checkout. |
 | Trabalho anterior a preservar | `SPEC.md` e `PLAN.md` de `docs/specs/gate-merge/` e `docs/specs/gate-fast-forward/` não são desta iniciativa. Foram commitados à parte, a pedido do usuário. Deixá-los intactos. |
 | Bloqueios | Nenhum. |
-| Próxima decisão de produto | Nenhuma antes de B1. Tomadas pelo usuário: cobrir PowerShell pelo guarda (A3), tirar do init toda instalação pré-aprovada (A4) e publicar a fase 1 antes da fase 2. |
+| Próxima decisão de produto | Nenhuma antes de B2. Tomadas pelo usuário: cobrir PowerShell pelo guarda (A3), tirar do init toda instalação pré-aprovada (A4) e publicar a fase 1 antes da fase 2. |
 
 **Pedido curto para uma sessão nova**
 
@@ -64,7 +64,7 @@ Estados permitidos — `pendente`, `em curso`, `em validação`, `bloqueado` e `
 
 | Item | Estado | Registro |
 | --- | --- | --- |
-| [B1 Registrar contratos e criar testes de caracterização](implementacao/02-nucleo.md#b1) | pendente | — |
+| [B1 Registrar contratos e criar testes de caracterização](implementacao/02-nucleo.md#b1) | feito | [S13](#s13) |
 | [B2 Centralizar raízes e configuração](implementacao/02-nucleo.md#b2) | pendente | — |
 | [B3 Separar política e formato dos eventos](implementacao/02-nucleo.md#b3) | pendente | — |
 | [B4 Isolar estado, verificação e dispensas](implementacao/02-nucleo.md#b4) | pendente | — |
@@ -231,6 +231,18 @@ Adicionar registros em ordem cronológica. Incrementar o último ID e usá-lo co
 - **Instalações** — as instalações locais cujas pastas existem foram atualizadas para as versões novas. Vale nas sessões abertas depois de `/reload-plugins`.
 - **Limites** — seguem os de S11 sobre sessões reais. A correção do `post-edit.sh` não teve revisão independente.
 - **Próximo passo** — B1.
+
+### S13
+
+**31/12/2026 · B1 · Contratos e testes de caracterização** — Estado `feito`. Base `main` em `d76ea17`, Windows com Git Bash, Claude Code 2.1.357. Nenhum script do plugin mudou.
+
+- **Entregue** — [contratos.md](contratos.md), com entradas, códigos, vereditos e efeitos em disco dos scripts do `kit`. [contracts.sh](../tests/contracts.sh) e 20 transcrições em [tests/contracts/](../tests/contracts/), que a suíte compara por inteiro. `groups_for_file` leva os scripts e os arquivos novos a esses grupos.
+- **Aceite** — contrato dos guardas, `{files}`, planos ativos, merge e fast-forward têm caso próprio. Cinco casos `conhecida-*` separam os defeitos aceitos: quatro colisões entre sessões (B4) e o grupo `segredos` da pasta-mãe com o `cwd` no filho (B2).
+- **Execução de referência** — suíte completa com 1307 sucessos e 0 falhas em 814 s: os 1287 de S11 mais os 20 contratos.
+- **Contraprova** — numa cópia, `deny` com exit 2, `kit-skip` não apagado e snapshot sem o gatilho reprovaram os 9 casos que dependem deles; os outros 11 passaram.
+- **Achado** — o gate verde consome o `kit-skip` mesmo sem regra violada. Está no contrato; considerar em B4.
+- **Limites** — Linux e macOS não testados: o WSL desta máquina não tem `jq`, e a CI só roda no push. As transcrições normalizam caminhos dos três sistemas, mas isso só foi provado no Windows. As chamadas são simuladas, sem sessão real. Commit local a pedido do usuário. Sem revisão independente, push ou publicação.
+- **Próximo passo** — B2. No primeiro push, conferir os grupos `contratos_*` na CI.
 
 ## O que registrar ao final de cada sessão
 

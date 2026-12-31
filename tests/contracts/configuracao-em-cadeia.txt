@@ -1,0 +1,63 @@
+# Pasta-mae sem git com repositorios filhos: comandos do kit.json mais proximo, dominio e protecao de todos
+
+## sessao na pasta-mae
+$ guard-files.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Edit","tool_input":{"file_path":"<W>/proj/api/gen/a.ts"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: api/gen/a.ts casa protected_paths (api/gen/**) do kit.json. Gere um arquivo novo ou edite manualmente. Se este arquivo não é segredo, adicione o caminho em guards.allow_write no .claude/kit.json. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 2 problema(s) neste turno.
+  
+  1) [api] 'api' falhou em <W>/proj/api
+  comando: echo api 'src/app.ts'; false
+  api src/app.ts
+  
+  2) [raiz] [coupled_changes] API pede web.
+    disparado por: api/src/app.ts
+    esperado também alteração em: web/src/**
+    Se a regra realmente não se aplica a esta mudança, grave uma linha de justificativa em .claude/kit-skip (fica registrada).
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  criado tmp/kit-repos-A
+    <W>/proj|954666695 219
+    <W>/proj/api
+    <W>/proj/web
+
+## sessao no filho: o kit.json da mae nao vale
+$ guard-files.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Edit","tool_input":{"file_path":"<W>/proj/api/gen/a.ts"},"cwd":"<W>/proj/api"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"B","stop_hook_active":false,"cwd":"<W>/proj/api"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 1 problema(s) neste turno.
+  
+  1) 'api' falhou em <W>/proj/api
+  comando: echo api 'src/app.ts'; false
+  api src/app.ts
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  criado tmp/kit-repos-B
+    <W>/proj/api|655535758 98
+    <W>/proj/api

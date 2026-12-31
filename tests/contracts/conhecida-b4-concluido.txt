@@ -1,0 +1,53 @@
+# FALHA CONHECIDA (B4): o prompt de B toma o turn-start e A termina sem o aviso de concluido
+$ session-context.sh --plan-only
+entrada: {"hook_event_name":"UserPromptSubmit","session_id":"A","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  criado proj/.claude/state/turn-start
+    A
+  criado proj/.git/kit-turn-head
+    A <hash1>
+  criado tmp/kit-repos-A
+    <W>/proj|1177687326 46
+    <W>/proj
+$ session-context.sh --plan-only
+entrada: {"hook_event_name":"UserPromptSubmit","session_id":"B","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  alterado proj/.claude/state/turn-start
+    B
+  alterado proj/.git/kit-turn-head
+    B <hash1>
+  criado tmp/kit-repos-B
+    <W>/proj|1177687326 46
+    <W>/proj
+
+## A termina: sem aviso
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## B termina: com aviso
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"B","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  notify: run: notify-send -a 'Claude Code' -- 'Claude Code' '✅ proj (main): concluído em <tempo>'
+disco:
+  apagado proj/.claude/state/turn-start

@@ -1,0 +1,37 @@
+# FALHA CONHECIDA (B4): B consome a justificativa escrita no turno de A
+
+## B termina primeiro: liberado com a justificativa de A
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"B","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  apagado proj/.claude/kit-skip
+  criado proj/.claude/kit-skip.log
+    - <data hora> — Justificativa do turno A. — liberado: Codigo pede manual.
+  criado tmp/kit-repos-B
+    <W>/proj|4091454636 96
+    <W>/proj
+
+## A termina: bloqueado
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 1 problema(s) neste turno.
+  
+  1) [coupled_changes] Codigo pede manual.
+    disparado por: src/app.ts
+    esperado também alteração em: docs/**
+    Se a regra realmente não se aplica a esta mudança, grave uma linha de justificativa em .claude/kit-skip (fica registrada).
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  criado tmp/kit-repos-A
+    <W>/proj|4091454636 96
+    <W>/proj

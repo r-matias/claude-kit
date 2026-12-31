@@ -1,0 +1,114 @@
+# SessionStart e UserPromptSubmit: contexto, planos ativos e marcas do inicio do turno
+
+## inicio de sessao
+$ session-context.sh
+entrada: {"hook_event_name":"SessionStart","session_id":"A","source":"startup","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  ## Contexto do kit
+  Branch: main
+  
+  Alterados (git status --short, ate 30):
+   M src/app.ts
+  
+  Planos ativos (feitas/total):
+  - docs/specs/ativo/PLAN.md (1/3)
+  - planos/outro.md (1/2)
+  
+  Tarefas pendentes de docs/specs/ativo/PLAN.md:
+  - [ ] 2. Pendente
+    - [ ] Checkpoint
+stderr:
+  (vazio)
+disco:
+  criado tmp/kit-repos-A
+    <W>/proj|3844974355 77
+    <W>/proj
+
+## inicio de turno
+$ session-context.sh --plan-only
+entrada: {"hook_event_name":"UserPromptSubmit","session_id":"A","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  Plano ativo do kit: docs/specs/ativo/PLAN.md (1/3); planos/outro.md (1/2)
+stderr:
+  (vazio)
+disco:
+  criado proj/.claude/state/turn-start
+    A
+  criado proj/.git/kit-turn-head
+    A <hash1>
+
+## sem session_id: nenhuma marca de HEAD
+$ session-context.sh --plan-only
+entrada: {"hook_event_name":"UserPromptSubmit","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  Plano ativo do kit: docs/specs/ativo/PLAN.md (1/3); planos/outro.md (1/2)
+stderr:
+  (vazio)
+disco:
+  alterado proj/.claude/state/turn-start
+    
+
+## antes de compactar
+$ pre-compact.sh
+entrada: {"hook_event_name":"PreCompact","session_id":"A","trigger":"auto","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  criado proj/.claude/state/kit-snapshot.md
+    Snapshot do kit em <data hora> (gatilho: auto).
+    
+    ### proj (branch: main)
+    Modificados: 
+    src/app.ts
+    Staged: nenhum
+    
+    Planos ativos (feitas/total):
+    - docs/specs/ativo/PLAN.md (1/3)
+      - [ ] 2. Pendente
+      - [ ] Checkpoint
+    - planos/outro.md (1/2)
+      * [ ] 2. Pendente
+
+## depois de compactar
+$ session-context.sh
+entrada: {"hook_event_name":"SessionStart","session_id":"A","source":"compact","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  ## Contexto do kit
+  Branch: main
+  
+  Alterados (git status --short, ate 30):
+   M src/app.ts
+  
+  Planos ativos (feitas/total):
+  - docs/specs/ativo/PLAN.md (1/3)
+  - planos/outro.md (1/2)
+  
+  Tarefas pendentes de docs/specs/ativo/PLAN.md:
+  - [ ] 2. Pendente
+    - [ ] Checkpoint
+  
+  ## Estado salvo antes da compactação
+  Snapshot do kit em <data hora> (gatilho: auto).
+  
+  ### proj (branch: main)
+  Modificados: 
+  src/app.ts
+  Staged: nenhum
+  
+  Planos ativos (feitas/total):
+  - docs/specs/ativo/PLAN.md (1/3)
+    - [ ] 2. Pendente
+    - [ ] Checkpoint
+  - planos/outro.md (1/2)
+    * [ ] 2. Pendente
+stderr:
+  (vazio)
+disco:
+  (nada)

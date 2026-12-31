@@ -1,0 +1,94 @@
+# Stop depois de merge: separa o que veio do outro lado; sem separar, cobra tudo e diz o motivo
+
+## inicio do turno
+$ session-context.sh --plan-only
+entrada: {"hook_event_name":"UserPromptSubmit","session_id":"A","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  criado proj/.git/kit-turn-head
+    A <hash1>
+  criado tmp/kit-repos-A
+    <W>/proj|52468580 194
+    <W>/proj
+
+## merge aberto: a regra nao cobra, o comando recebe o arquivo
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  criado proj/.git/kit-verify-<raiz>
+    <hash2>
+  criado proj/rodou.log
+    db/lado.sql
+
+## merge commitado
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  alterado proj/.git/kit-verify-<raiz>
+    <hash3>
+  alterado proj/rodou.log
+    db/lado.sql
+    db/lado.sql
+
+## arquivo proprio do turno: a regra cobra so ele
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 1 problema(s) neste turno.
+  
+  1) [coupled_changes] Banco pede manual.
+    disparado por: db/meu.sql
+    esperado também alteração em: docs/**
+    Se a regra realmente não se aplica a esta mudança, grave uma linha de justificativa em .claude/kit-skip (fica registrada).
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  alterado proj/.git/kit-verify-<raiz>
+    <hash4>
+  alterado proj/rodou.log
+    db/lado.sql
+    db/lado.sql
+    db/lado.sql db/meu.sql
+
+## outro lado com commit deste turno: nao separa
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 1 problema(s) neste turno.
+  
+  1) [coupled_changes] Banco pede manual.
+    disparado por: db/novo.sql
+    esperado também alteração em: docs/**
+    Se a regra realmente não se aplica a esta mudança, grave uma linha de justificativa em .claude/kit-skip (fica registrada).
+  
+  [merge] não foi possível separar o que veio do merge em proj: outro lado com commit feito neste turno
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  alterado proj/.git/kit-verify-<raiz>
+    <hash5>
+  alterado proj/rodou.log
+    db/lado.sql
+    db/lado.sql
+    db/lado.sql db/meu.sql
+    db/lado.sql db/novo.sql

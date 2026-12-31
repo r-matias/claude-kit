@@ -1,0 +1,10 @@
+# Evento, matcher, script, limite e o que acontece se o hook falhar
+PreToolUse | Bash | guard-bash.sh | timeout 30 | onFailure block | async false
+PreToolUse | PowerShell | guard-pwsh.sh | timeout 30 | onFailure block | async false
+PreToolUse | Edit|Write|MultiEdit|NotebookEdit | guard-files.sh | timeout 30 | onFailure block | async false
+PostToolUse | Edit|Write|MultiEdit | post-edit.sh | timeout 80 | onFailure - | async false
+Stop | - | verify-gate.sh | timeout 600 | onFailure - | async false
+SessionStart | startup|resume|clear|compact|fork | session-context.sh | timeout 15 | onFailure - | async false
+PreCompact | - | pre-compact.sh | timeout 10 | onFailure - | async false
+Notification | permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input | notify.sh | timeout - | onFailure - | async true
+UserPromptSubmit | - | session-context.sh --plan-only | timeout 30 | onFailure - | async false

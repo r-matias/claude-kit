@@ -1,0 +1,23 @@
+# FALHA CONHECIDA (B2): com o cwd no repositorio filho, o grupo segredos da pasta-mae nao vale
+
+## cwd na pasta-mae: negado
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"cat api/.env"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: leitura de segredo ('api/.env') pelo shell bloqueada (grupo segredos). Quem usa o valor e o script do projeto, que carrega o arquivo (node --env-file, docker compose --env-file); o Claude nao le o conteudo. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## cwd no filho: passa
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"cat .env"},"cwd":"<W>/proj/api"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)

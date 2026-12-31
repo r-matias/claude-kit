@@ -1,0 +1,61 @@
+# PostToolUse: formatter e avisos; aviso em JSON com exit 0, falha em texto com exit 2
+
+## formata e avisa
+$ post-edit.sh
+entrada: {"hook_event_name":"PostToolUse","session_id":"A","tool_name":"Edit","tool_input":{"file_path":"<W>/proj/src/app.ts"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"[kit] Codigo pede manual. | verificar: docs/** | editado: src/app.ts | dica: docs/manual.md\n[kit] Pendencia nova. | editado: src/app.ts | linhas novas: 2"}}
+stderr:
+  (vazio)
+disco:
+  alterado proj/src/app.ts
+    um
+    TODO dois
+    formatado
+  criado tmp/kit-advise-A
+    <W>/proj|0|src/app.ts
+    <W>/proj|diff_deny|0|src/app.ts|2999262325 10
+
+## aviso repetido na mesma sessao nao sai
+$ post-edit.sh
+entrada: {"hook_event_name":"PostToolUse","session_id":"A","tool_name":"Edit","tool_input":{"file_path":"<W>/proj/src/app.ts"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  alterado proj/src/app.ts
+    um
+    TODO dois
+    formatado
+    formatado
+
+## formatter que falha: exit 2, erro e aviso no stderr
+$ post-edit.sh
+entrada: {"hook_event_name":"PostToolUse","session_id":"A","tool_name":"Edit","tool_input":{"file_path":"<W>/proj/src/ruim.ts"},"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit format: falhou em src/ruim.ts
+  comando: echo erro de formato; exit 3
+  erro de formato
+  [kit] Codigo pede manual. | verificar: docs/** | editado: src/ruim.ts | dica: docs/manual.md
+disco:
+  alterado tmp/kit-advise-A
+    <W>/proj|0|src/app.ts
+    <W>/proj|diff_deny|0|src/app.ts|2999262325 10
+    <W>/proj|0|src/ruim.ts
+
+## arquivo sem formatter nem regra
+$ post-edit.sh
+entrada: {"hook_event_name":"PostToolUse","session_id":"A","tool_name":"Edit","tool_input":{"file_path":"<W>/proj/.gitignore"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)

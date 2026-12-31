@@ -1,0 +1,140 @@
+# PreToolUse/Edit, Write e NotebookEdit: sem decisao, deny com exit 0, entrada ilegivel com exit 2
+
+## sem decisao
+$ guard-files.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Edit","tool_input":{"file_path":"<W>/proj/src/app.ts"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## segredo
+$ guard-files.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Write","tool_input":{"file_path":"<W>/proj/.env"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: escrita em arquivo de segredo (.env) bloqueada. Arquivo de exemplo: use o sufixo .example, .sample, .template ou .dist. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## exemplo de segredo
+$ guard-files.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Write","tool_input":{"file_path":"<W>/proj/.env.example"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## protected_paths em texto: editar nega, arquivo novo passa
+$ guard-files.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Edit","tool_input":{"file_path":"<W>/proj/gen/a.ts"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: gen/a.ts casa protected_paths (gen/**) do kit.json. Gere um arquivo novo ou edite manualmente. Se este arquivo não é segredo, adicione o caminho em guards.allow_write no .claude/kit.json. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+$ guard-files.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Write","tool_input":{"file_path":"<W>/proj/gen/novo.ts"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## protected_paths com message e write deny: nem arquivo novo
+$ guard-files.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Write","tool_input":{"file_path":"<W>/proj/db/novo.sql"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: db/novo.sql é protegido. Banco gerado pelo build. Se este arquivo não é segredo, adicione o caminho em guards.allow_write no .claude/kit.json. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## guards.deny_write
+$ guard-files.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Write","tool_input":{"file_path":"<W>/proj/vendor/x.js"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: vendor/x.js é bloqueado. Dependencia copiada. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## NotebookEdit usa notebook_path
+$ guard-files.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"NotebookEdit","tool_input":{"notebook_path":"<W>/proj/secrets/n.ipynb"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: escrita em diretorio secrets/ bloqueada. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## sem caminho na entrada
+$ guard-files.sh
+entrada: {"hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## entrada truncada
+$ guard-files.sh
+entrada: {"tool_name":"Edit"
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit: entrada do hook vazia ou ilegível; chamada bloqueada
+disco:
+  (nada)
+
+## tipo errado em protected_paths
+$ guard-files.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Edit","tool_input":{"file_path":"<W>/proj/src/app.ts"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: <W>/proj/.claude/kit.json tem protected_paths ou guards com tipo errado (precisam ser lista); as regras não podem ser conferidas. Corrija o kit.json e tente de novo. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## kit.json invalido: so o proprio kit.json pode ser escrito
+$ guard-files.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Edit","tool_input":{"file_path":"<W>/proj/src/app.ts"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: <W>/proj/.claude/kit.json não é JSON válido; protected_paths e guards não podem ser conferidos. Corrija o kit.json (jq . mostra o erro) e tente de novo. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+$ guard-files.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Edit","tool_input":{"file_path":"<W>/proj/.claude/kit.json"},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)

@@ -3509,6 +3509,8 @@ EOF
 fi
 }
 
+. "$HERE/contracts.sh"
+
 # Grupos na ordem da saida: fixtures em fatias de FX_SHARD casos, depois os blocos de unidade.
 # Grupos sao independentes: cada um roda num subshell com o proprio diretorio temporario.
 ALL_GROUPS=()
@@ -3516,12 +3518,12 @@ for fx in "$HERE"/fixtures/*.json; do
   n="$(jq '.cases | length' "$fx" | tr -d '\r')"
   for ((i = 0; i < n; i += FX_SHARD)); do ALL_GROUPS+=("fx:${fx##*/}:$i:$((i + FX_SHARD))"); done
 done
-ALL_GROUPS+=(semjq forma_shell apoio_init wave_base map_partition setup notify interface guardas estaticas)
+ALL_GROUPS+=(semjq forma_shell apoio_init wave_base map_partition setup notify interface guardas contratos_guardas contratos_gate contratos_sessao contratos_conhecidas estaticas)
 
 # Grupos afetados por um arquivo alterado (padroes casados contra "fx:<fixture>" ou o nome do grupo).
 # "*" e a suite inteira; arquivo sem script nem fixture (docs, skills, agents) so roda as estaticas.
 groups_for_file() {
-  local hooks="semjq forma_shell"
+  local hooks="semjq forma_shell contratos_*"
   case "$1" in
     plugins/kit/scripts/lib.sh | tests/run-tests.sh | tests/sample/*) echo "*" ;;
     plugins/kit/scripts/guard-bash.sh | plugins/kit/scripts/guard-pwsh.sh) echo "fx:guard-bash.json fx:guard-pwsh.json $hooks guardas" ;;
@@ -3532,16 +3534,18 @@ groups_for_file() {
       local b="${1##*/}"; echo "fx:${b%.sh}.json fx:post-edit.json $hooks guardas" ;;
     plugins/kit/scripts/pre-compact.sh | plugins/kit/scripts/session-context.sh)
       local b="${1##*/}"; echo "fx:${b%.sh}.json $hooks" ;;
-    plugins/kit/scripts/ui.sh | plugins/kit/scripts/ui-capture.mjs | plugins/kit/scripts/ui-probe.js | plugins/kit/templates/ui-markers.txt | tests/ui/*) echo "interface" ;;
-    plugins/kit/scripts/merge-json.sh) echo "apoio_init setup" ;;
+    plugins/kit/scripts/ui.sh | plugins/kit/scripts/ui-capture.mjs | plugins/kit/scripts/ui-probe.js | plugins/kit/templates/ui-markers.txt | tests/ui/*)
+      echo "interface contratos_sessao" ;;
+    plugins/kit/scripts/merge-json.sh) echo "apoio_init setup contratos_sessao" ;;
     plugins/kit/scripts/inventory.sh) echo "apoio_init" ;;
-    plugins/kit/scripts/map-partition.sh) echo "map_partition" ;;
-    plugins/kit/scripts/setup.sh) echo "setup notify" ;;
+    plugins/kit/scripts/map-partition.sh) echo "map_partition contratos_sessao" ;;
+    plugins/kit/scripts/setup.sh) echo "setup notify contratos_sessao" ;;
     plugins/kit/templates/*) echo "setup" ;;
-    plugins/kit/scripts/wave-base.sh) echo "wave_base" ;;
+    plugins/kit/scripts/wave-base.sh) echo "wave_base contratos_sessao" ;;
     plugins/kit/scripts/*) echo "*" ;;
-    plugins/kit/hooks/hooks.json) echo "forma_shell fx:post-edit.json" ;;
+    plugins/kit/hooks/hooks.json) echo "forma_shell fx:post-edit.json contratos_guardas" ;;
     tests/fixtures/*.json) echo "fx:${1##*/}" ;;
+    tests/contracts.sh | tests/contracts/*) echo "contratos_*" ;;
     tests/adopt/*) echo "apoio_init" ;;
   esac
 }

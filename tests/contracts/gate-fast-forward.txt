@@ -1,0 +1,72 @@
+# Stop depois de fast-forward: separa os commits de fora; sem reflog, cobra tudo e diz o motivo
+
+## inicio do turno
+$ session-context.sh --plan-only
+entrada: {"hook_event_name":"UserPromptSubmit","session_id":"A","cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  criado proj/.git/kit-turn-head
+    A <hash1>
+  criado tmp/kit-repos-A
+    <W>/proj|52468580 194
+    <W>/proj
+
+## so commits de fora
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  criado proj/.git/kit-verify-<raiz>
+    <hash2>
+  criado proj/rodou.log
+    db/fora.sql
+
+## commit do turno em cima deles
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 1 problema(s) neste turno.
+  
+  1) [coupled_changes] Banco pede manual.
+    disparado por: db/meu.sql
+    esperado também alteração em: docs/**
+    Se a regra realmente não se aplica a esta mudança, grave uma linha de justificativa em .claude/kit-skip (fica registrada).
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  alterado proj/.git/kit-verify-<raiz>
+    <hash3>
+  alterado proj/rodou.log
+    db/fora.sql
+    db/fora.sql db/meu.sql
+
+## sem reflog do HEAD
+$ verify-gate.sh
+entrada: {"hook_event_name":"Stop","session_id":"A","stop_hook_active":false,"cwd":"<W>/proj"}
+exit: 2
+stdout:
+  (vazio)
+stderr:
+  kit verify-gate: 1 problema(s) neste turno.
+  
+  1) [coupled_changes] Banco pede manual.
+    disparado por: db/fora.sql, db/meu.sql
+    esperado também alteração em: docs/**
+    Se a regra realmente não se aplica a esta mudança, grave uma linha de justificativa em .claude/kit-skip (fica registrada).
+  
+  [head] não foi possível separar os commits que vieram de fora em proj: reflog do HEAD vazio ou desligado
+  
+  Corrija a causa e tente terminar de novo.
+disco:
+  (nada)
