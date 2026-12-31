@@ -2,17 +2,17 @@
 
 ## Retomada
 
-**Próxima tarefa — [B1 · Registrar contratos e criar testes de caracterização](implementacao/02-nucleo.md#b1).** A fase 1 (A1 a A8) está em `main`, sem versão nova. Começar pelo levantamento de entradas, saídas, códigos de retorno e efeitos em disco dos scripts. Enquanto não houver versão nova, a correção de `git -C` com espaço ([S11](#s11)) não chega a quem usa a 0.10.16.
+**Próxima tarefa — [B1 · Registrar contratos e criar testes de caracterização](implementacao/02-nucleo.md#b1).** A fase 1 (A1 a A8) está publicada como `kit` 0.10.17 e `ts-lsp` 0.1.2 ([S12](#s12)). Começar pelo levantamento de entradas, saídas, códigos de retorno e efeitos em disco dos scripts.
 
-| Ponto de controle | Último registro de 30/12/2026 |
+| Ponto de controle | Último registro, em [S12](#s12) |
 | --- | --- |
-| Base conferida | `main` em `2ff60f3` para A8, `kit` 0.10.16, `ts-lsp` 0.1.1. Conferir o HEAD atual antes de editar. |
+| Base conferida | `main` em `598cc92`, tag `v0.10.17`, `kit` 0.10.17, `ts-lsp` 0.1.2. Conferir o HEAD atual antes de editar. |
 | Concluído | Fase 0 e fase 1. [Resultados da análise](plano-claude-code-codex.md#evidência-da-análise) e registros de [A1](#s04), [A2](#s05), [A3](#s06), [A4](#s07), [A5](#s08), [A6](#s09), [A7](#s10) e [A8](#s11). |
 | Em andamento | Nenhuma. |
-| Alterações sem commit deste trabalho | Nenhuma. A7 e A8 foram commitados em `main` a pedido do usuário, sem push. A1 a A6 já foram enviados. Sem versão nem tag; o `CHANGELOG` tem a seção "Não publicado". `CLAUDE.md` é local e ignorado pelo Git neste checkout. |
+| Alterações sem commit deste trabalho | Nenhuma. Tudo da fase 1 está em `origin/main` e na tag. `CLAUDE.md` é local e ignorado pelo Git neste checkout. |
 | Trabalho anterior a preservar | `SPEC.md` e `PLAN.md` de `docs/specs/gate-merge/` e `docs/specs/gate-fast-forward/` não são desta iniciativa. Foram commitados à parte, a pedido do usuário. Deixá-los intactos. |
 | Bloqueios | Nenhum. |
-| Próxima decisão de produto | Publicar ou não a fase 1 como versão nova do `kit` e do `ts-lsp` antes da fase 2. Tomadas pelo usuário: cobrir PowerShell pelo guarda (A3) e tirar do init toda instalação pré-aprovada (A4). |
+| Próxima decisão de produto | Nenhuma antes de B1. Tomadas pelo usuário: cobrir PowerShell pelo guarda (A3), tirar do init toda instalação pré-aprovada (A4) e publicar a fase 1 antes da fase 2. |
 
 **Pedido curto para uma sessão nova**
 
@@ -91,7 +91,7 @@ Estados permitidos — `pendente`, `em curso`, `em validação`, `bloqueado` e `
 
 ## Decisões e limites
 
-- **Ordem proposta** — corrigir o Claude, preparar o núcleo e integrar o Codex CLI local. As versões sugeridas `0.10.17+`, `0.11.0`, `0.12.0` experimental e `1.0.0` estável são marcos possíveis. Nenhuma versão nova foi reservada, criada ou publicada.
+- **Ordem proposta** — corrigir o Claude, preparar o núcleo e integrar o Codex CLI local. As versões sugeridas `0.10.17+`, `0.11.0`, `0.12.0` experimental e `1.0.0` estável são marcos possíveis. A fase 1 saiu como `kit` 0.10.17; as demais não foram reservadas nem criadas.
 - **Arquitetura proposta** — mesma configuração `.claude/kit.json` e mesmo formato dos artefatos. Manter `kit@claude-kit` e gerar `kit@stack-kit` para Codex. Confirmar as decisões de distribuição antes de C1. O `ts-lsp` continua no Claude até haver integração comprovada no outro cliente.
 - **Riscos em aberto** — C5 deve impedir liberação indevida de `ask`. C6 deve inspecionar `apply_patch` inteiro. B4 deve impedir perda da base entre sessões. A instalação isolada do pacote atual não atende a esses critérios.
 - **Fora da trilha obrigatória** — submissão ao diretório oficial da Anthropic, escolha de licença e ícones, publicação externa e expansão para outros clientes. Reabrir com escopo próprio se solicitado.
@@ -220,6 +220,17 @@ Adicionar registros em ordem cronológica. Incrementar o último ID e usá-lo co
 - **Limites aceitos** — sem prova em sessão real: `/kit:setup`, `/kit:map` e `/kit:execute` completos, o efeito do `post-edit.sh` numa edição e a pergunta de push na tela. O usuário optou pelas cinco sessões do roteiro, sem `run-execute-live-test.sh`. Linux e macOS não testados; a CI ainda não rodou com as mudanças de A7 e A8.
 - **Pendências fora do escopo** — com o `cwd` num repositório filho, o grupo `segredos` do guarda não lê o `kit.json` da pasta-mãe. A referência agora diz isso; avaliar em B2. O guarda também nega heredoc de script cujo texto cita comando destrutivo, como edição de fixture por `python`; usar Edit ou Write.
 - **Próximo passo** — B1, depois da decisão do usuário sobre publicar a fase 1.
+
+### S12
+
+**31/12/2026 · Publicação da fase 1** — `kit` 0.10.17 e `ts-lsp` 0.1.2, tag `v0.10.17` em `598cc92`. Publicação autorizada pelo usuário.
+
+- **CI antes da tag** — em `c706368`, Windows e Ubuntu passaram e o macOS falhou em um teste, o de dois arquivos em paralelo no [post-edit.sh](../plugins/kit/scripts/post-edit.sh). A formatação e os avisos saíam certos, mas o bash 3.2 escrevia `Terminated: 15` no stderr ao encerrar o temporizador. O `kill` e o `wait` passaram para o mesmo grupo silenciado, em `598cc92`.
+- **CI do código publicado** — [execução 52887367286](https://github.com/r-matias/claude-kit/actions/runs/52887367286) aprovada nos três sistemas: Ubuntu 1261, Windows 1286 e macOS, com o bash 3.2 do sistema, 1266 sucessos, sem falhas. Isso cobre a falta de Linux e macOS anotada em S11.
+- **Testes locais da correção** — `--changed` com 222 sucessos e 0 falhas no Windows. A suíte completa local não foi repetida; a da CI rodou com o código final.
+- **Instalações** — as instalações locais cujas pastas existem foram atualizadas para as versões novas. Vale nas sessões abertas depois de `/reload-plugins`.
+- **Limites** — seguem os de S11 sobre sessões reais. A correção do `post-edit.sh` não teve revisão independente.
+- **Próximo passo** — B1.
 
 ## O que registrar ao final de cada sessão
 
