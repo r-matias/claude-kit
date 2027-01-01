@@ -17,10 +17,23 @@ ct_wanted() {
 ct_commit() { git_q -C "$1" add -A; git_q -C "$1" commit --allow-empty -m "$2"; }
 ct_commit_old() { git_q -C "$1" add -A; GIT_AUTHOR_DATE="$CT_OLD" GIT_COMMITTER_DATE="$CT_OLD" git_q -C "$1" commit --allow-empty -m "$2"; }
 
+# Caminho sem symlink (/var do macOS) nem nome curto 8.3 (RUNNER~1 no Windows): com eles os scripts
+# mostram e guardam o caminho de outra forma, e a transcricao dependeria da maquina.
+ct_canonical() {
+  local p
+  if [ "$TEST_PLATFORM" = windows ]; then
+    p="$(cygpath -l -m "$1")"
+    printf '/%s%s' "$(printf '%s' "${p%%:*}" | tr 'A-Z' 'a-z')" "${p#*:}"
+  else
+    (cd "$1" && pwd -P)
+  fi
+}
+
 # Pasta do caso em W: proj (projeto), tmp (TMPDIR dos scripts) e bin (claude falso). Zera a transcricao.
 ct_begin() {
   CT_NAME="$1"
   W="$(mktemp -d "$TMP_ALL/ct.XXXXXX")"
+  W="$(ct_canonical "$W")"
   P="$W/proj"
   mkdir -p "$P" "$W/tmp"
   CT_PATH="$(case_path "$W" "")"
@@ -232,15 +245,15 @@ g_contratos_guardas() {
     ct_begin pasta-temporaria "scratchpad_dir na entrada: remocao recursiva liberada so dentro da pasta temporaria da sessao"
     ct_repo "$P" "$cfg"
     mkdir -p "$W/tmp/s/1/scratchpad/copia" "$W/tmp/s/2/scratchpad/copia"
-    local sc=', scratchpad_dir: "\($w)/tmp/s/1/scratchpad"'
+    local sc=', scratchpad_dir: "\($w + ("/tmp/s/1/scratchpad" | nat))"'
     ct_note "subpasta: sem decisao"
-    ct_bash 'rm -rf \"\($w)/tmp/s/1/scratchpad/copia\"' "$sc"
-    ct_pwsh 'Remove-Item -Recurse -Force \($w)/tmp/s/1/scratchpad/copia' "$sc"
+    ct_bash 'rm -rf \"\($w + ("/tmp/s/1/scratchpad/copia" | nat))\"' "$sc"
+    ct_pwsh 'Remove-Item -Recurse -Force \($w + ("/tmp/s/1/scratchpad/copia" | nat))' "$sc"
     ct_note "a propria pasta: deny"
-    ct_bash 'rm -rf \"\($w)/tmp/s/1/scratchpad\"' "$sc"
-    ct_pwsh 'Remove-Item -Recurse -Force \($w)/tmp/s/1/scratchpad' "$sc"
-    ct_note "pasta de outra sessao: deny"; ct_bash 'rm -rf \"\($w)/tmp/s/2/scratchpad/copia\"' "$sc"
-    ct_note "entrada sem o campo: deny"; ct_bash 'rm -rf \"\($w)/tmp/s/1/scratchpad/copia\"'
+    ct_bash 'rm -rf \"\($w + ("/tmp/s/1/scratchpad" | nat))\"' "$sc"
+    ct_pwsh 'Remove-Item -Recurse -Force \($w + ("/tmp/s/1/scratchpad" | nat))' "$sc"
+    ct_note "pasta de outra sessao: deny"; ct_bash 'rm -rf \"\($w + ("/tmp/s/2/scratchpad/copia" | nat))\"' "$sc"
+    ct_note "entrada sem o campo: deny"; ct_bash 'rm -rf \"\($w + ("/tmp/s/1/scratchpad/copia" | nat))\"'
     ct_note "inicio da sessao: lembrete de limpeza"
     ct_hook session-context.sh '{hook_event_name: "SessionStart", session_id: "A", source: "startup", cwd: $d'"$sc"'}'
     ct_end
