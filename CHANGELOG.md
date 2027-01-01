@@ -4,7 +4,7 @@ O que mudou em cada versão, do ponto de vista de quem usa o kit. Depois de atua
 
 Versões anteriores à 0.9.3 estão nas tags do repositório.
 
-## Não publicado
+## 0.10.18
 
 ### Mudou
 
