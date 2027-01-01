@@ -2,17 +2,17 @@
 
 ## Retomada
 
-**Próxima tarefa — [B2 · Centralizar raízes, caminhos e configuração](implementacao/02-nucleo.md#b2).** B1 está feito ([S13](#s13)). Começar por [contratos.md](contratos.md) e pelos casos `configuracao-em-cadeia` e `conhecida-b2-segredos-no-filho`. Os cenários do aceite de B2 ainda sem transcrição (worktree, symlink, caminho com espaço e acento) entram nela antes de mexer na `lib.sh`.
+**Próxima tarefa — [B2 · Centralizar raízes, caminhos e configuração](implementacao/02-nucleo.md#b2).** B1 ([S13](#s13)) e A9 ([S15](#s15)) estão feitos. Começar por [contratos.md](contratos.md) e pelos casos `configuracao-em-cadeia` e `conhecida-b2-segredos-no-filho`. Os cenários do aceite de B2 ainda sem transcrição (worktree, symlink, caminho com espaço e acento) entram nela antes de mexer na `lib.sh`.
 
-| Ponto de controle | Último registro, em [S13](#s13) |
+| Ponto de controle | Último registro, em [S15](#s15) |
 | --- | --- |
-| Base conferida | `main` em `d76ea17`, scripts iguais aos da tag `v0.10.17`, `kit` 0.10.17, `ts-lsp` 0.1.2. Conferir o HEAD atual antes de editar. |
-| Concluído | Fase 0, fase 1 e [B1](#s13). [Resultados da análise](plano-claude-code-codex.md#evidência-da-análise) e registros de [A1](#s04), [A2](#s05), [A3](#s06), [A4](#s07), [A5](#s08), [A6](#s09), [A7](#s10) e [A8](#s11). |
-| Em andamento | Nenhuma. |
-| Alterações sem commit deste trabalho | Nenhuma. B1 está em commit local na `main`, sem push. `CLAUDE.md` é local e ignorado pelo Git neste checkout. |
+| Base conferida | `main` em `0478dd8`, `kit` 0.10.17, `ts-lsp` 0.1.2, mais o commit local de A9. Conferir o HEAD atual antes de editar. |
+| Concluído | Fase 0, fase 1, [B1](#s13) e [A9](#s15). [Resultados da análise](plano-claude-code-codex.md#evidência-da-análise) e registros de [A1](#s04), [A2](#s05), [A3](#s06), [A4](#s07), [A5](#s08), [A6](#s09), [A7](#s10) e [A8](#s11). |
+| Em andamento | Nenhum item. |
+| Alterações sem commit deste trabalho | Nenhuma. B1 e A9 estão em commits locais na `main`, sem push. `CLAUDE.md` é local e ignorado pelo Git neste checkout. |
 | Trabalho anterior a preservar | `SPEC.md` e `PLAN.md` de `docs/specs/gate-merge/` e `docs/specs/gate-fast-forward/` não são desta iniciativa. Foram commitados à parte, a pedido do usuário. Deixá-los intactos. |
 | Bloqueios | Nenhum. |
-| Próxima decisão de produto | Nenhuma antes de B2. Tomadas pelo usuário: cobrir PowerShell pelo guarda (A3), tirar do init toda instalação pré-aprovada (A4) e publicar a fase 1 antes da fase 2. |
+| Próxima decisão de produto | Decidir se A9 sai numa versão antes da fase 2 e se [A10](implementacao/01-claude-code.md#a10), aberto pela revisão, vem antes de B2. Tomadas pelo usuário: cobrir PowerShell pelo guarda (A3), tirar do init toda instalação pré-aprovada (A4) e publicar a fase 1 antes da fase 2. |
 
 **Pedido curto para uma sessão nova**
 
@@ -59,6 +59,8 @@ Estados permitidos — `pendente`, `em curso`, `em validação`, `bloqueado` e `
 | [A6 Verificar a ordem de formatação e avisos](implementacao/01-claude-code.md#a6) | feito | [S09](#s09) |
 | [A7 Diagnosticar o limite de memória do ts-lsp](implementacao/01-claude-code.md#a7) | feito | [S10](#s10) |
 | [A8 Validar e documentar a versão de referência](implementacao/01-claude-code.md#a8) | feito | [S11](#s11) |
+| [A9 Deixar o agente limpar a própria pasta temporária](implementacao/01-claude-code.md#a9) | feito | [S15](#s15) |
+| [A10 Conferir no projeto as formas que partem o alvo](implementacao/01-claude-code.md#a10) | pendente | [S15](#s15) |
 
 ### Fase 2 · Preparar o núcleo compartilhado
 
@@ -243,6 +245,30 @@ Adicionar registros em ordem cronológica. Incrementar o último ID e usá-lo co
 - **Achado** — o gate verde consome o `kit-skip` mesmo sem regra violada. Está no contrato; considerar em B4.
 - **Limites** — Linux e macOS não testados: o WSL desta máquina não tem `jq`, e a CI só roda no push. As transcrições normalizam caminhos dos três sistemas, mas isso só foi provado no Windows. As chamadas são simuladas, sem sessão real. Commit local a pedido do usuário. Sem revisão independente, push ou publicação.
 - **Próximo passo** — B2. No primeiro push, conferir os grupos `contratos_*` na CI.
+
+### S14
+
+**31/12/2026 · A9 · Planejamento** — Base `main` em `0478dd8`. O usuário pediu a melhoria depois que o guarda bloqueou a limpeza de uma cópia temporária criada em B1.
+
+- **Escopo** — só o roteiro e este painel. Nenhum script mudou.
+- **Causa confirmada** — `rm_target_unsafe`, em [guard-bash.sh](../plugins/kit/scripts/guard-bash.sh), só libera o que está abaixo da pasta do projeto. Não há exceção para a pasta temporária da sessão.
+- **Medição** — o scratchpad desta sessão tem 2,4 MB. O diretório temporário inteiro do Claude Code tem 6,2 GB, somando todas as sessões e projetos. Falta separar o que é sobra, de quem e de quando (passo 4).
+- **Próximo passo** — A9, passo 1.
+
+### S15
+
+**31/12/2026 · A9 · Limpeza da pasta temporária** — Estado `feito` em 01/01/2027. Base `main` em `0478dd8`, Windows com Git Bash, Claude Code 2.1.357.
+
+- **Identificação** — a entrada dos hooks traz `scratchpad_dir`, documentado como campo comum a partir do Claude Code 2.1.257 ([hooks](https://code.claude.com/docs/en/hooks)). O guarda usa só esse campo, sem deduzir pelo formato do caminho; não foi preciso decisão do usuário.
+- **Guarda** — `in_scratch`, em [guard-bash.sh](../plugins/kit/scripts/guard-bash.sh), libera remoção recursiva de caminho literal abaixo da pasta, conferido também depois de resolver symlink e junction. O comando inteiro também precisa ser simples (`scratch_cmd_plain`): só remoção direta, `ls` e `echo`, com palavras sem espaço, expansão ou escape. O `find` que apaga continua só no projeto.
+- **Origem das sobras** — os scripts do kit já apagam os próprios temporários. A suíte passou a usar `kit-suite.*` e remove as de mais de um dia, deixadas por execução interrompida à força. O início da sessão lembra o agente de apagar cópias, clones e builds.
+- **Sobras antigas** — 6,2 GB no diretório temporário do Claude Code, dos quais 5,2 GB de uma única sessão, com cópias repetidas de um build. O cliente apaga a pasta junto com a transcrição (`cleanupPeriodDays`, padrão de 30 dias), e o que passa de 30 dias somava 0 MB. Por isso não há comando novo de limpeza. A pasta de 5,2 GB foi apagada depois pelo usuário.
+- **Revisão independente** — quatro rodadas. A primeira achou `..` depois de atalho, entre aspas com espaço, em chaves ou escapado. A segunda achou outras formas de partir o alvo (atalho com espaço no nome, `%VAR%` com vírgula, escape unicode, continuação de linha, atalho movido na mesma linha), e a lista de proibições virou a lista do que é permitido. A terceira achou `cd` que falha antes de alvo relativo e `/x` lido como opção no PowerShell; `cd` saiu da lista e palavra que começa por barra nega nesse modo. A quarta aprovou. Sugestão menor em aberto: um caso para alvo relativo com a pasta corrente dentro da temporária, conferido à mão pelo revisor.
+- **Testes** — suíte completa com 1415 sucessos e 0 falhas em 859 s, sobre o código final: os 1307 de S13, 107 casos `temporaria` e o contrato `pasta-temporaria`. Os outros contratos não mudaram. Depois dela só mudou documentação.
+- **Limites** — pasta temporária com espaço no caminho segue bloqueada, e o lembrete não sai. `cd`, `cmd /c`, redirecionamento ou outro comando na mesma linha negam a limpeza; a mensagem orienta a repetir só com a remoção. Atalhos dentro da subpasta apagada não são conferidos, como já era no projeto. Linux e macOS não testados.
+- **Sessão real** — autorizada e tentada duas vezes com `claude -p` e o plugin deste checkout, sem e com as configurações do usuário. Inconclusivas: nas duas, o modelo respondeu que não tinha pasta temporária no contexto e nenhum comando rodou. Em 01/01/2027, uma sessão interativa com o plugin deste checkout (Claude Code 2.1.357, Windows) recebeu o lembrete novo no início, criou `copia` e `fica` na pasta temporária e apagou `copia` com `rm -rf` pelo caminho completo, sem bloqueio. No disco restou só `fica`. O modo PowerShell foi conferido só pela suíte. A sessão usou a versão anterior às duas últimas correções; o formato do comando dela segue liberado, com caso na suíte.
+- **Achado fora do escopo** — três formas equivalentes já passavam para alvo dentro do projeto. Registradas em [A10](implementacao/01-claude-code.md#a10).
+- **Próximo passo** — B2, salvo decisão de fazer A10 antes.
 
 ## O que registrar ao final de cada sessão
 

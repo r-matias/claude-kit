@@ -228,6 +228,24 @@ g_contratos_guardas() {
     ct_end
   fi
 
+  if ct_wanted pasta-temporaria; then
+    ct_begin pasta-temporaria "scratchpad_dir na entrada: remocao recursiva liberada so dentro da pasta temporaria da sessao"
+    ct_repo "$P" "$cfg"
+    mkdir -p "$W/tmp/s/1/scratchpad/copia" "$W/tmp/s/2/scratchpad/copia"
+    local sc=', scratchpad_dir: "\($w)/tmp/s/1/scratchpad"'
+    ct_note "subpasta: sem decisao"
+    ct_bash 'rm -rf \"\($w)/tmp/s/1/scratchpad/copia\"' "$sc"
+    ct_pwsh 'Remove-Item -Recurse -Force \($w)/tmp/s/1/scratchpad/copia' "$sc"
+    ct_note "a propria pasta: deny"
+    ct_bash 'rm -rf \"\($w)/tmp/s/1/scratchpad\"' "$sc"
+    ct_pwsh 'Remove-Item -Recurse -Force \($w)/tmp/s/1/scratchpad' "$sc"
+    ct_note "pasta de outra sessao: deny"; ct_bash 'rm -rf \"\($w)/tmp/s/2/scratchpad/copia\"' "$sc"
+    ct_note "entrada sem o campo: deny"; ct_bash 'rm -rf \"\($w)/tmp/s/1/scratchpad/copia\"'
+    ct_note "inicio da sessao: lembrete de limpeza"
+    ct_hook session-context.sh '{hook_event_name: "SessionStart", session_id: "A", source: "startup", cwd: $d'"$sc"'}'
+    ct_end
+  fi
+
   if ct_wanted guarda-arquivos; then
     ct_begin guarda-arquivos "PreToolUse/Edit, Write e NotebookEdit: sem decisao, deny com exit 0, entrada ilegivel com exit 2"
     ct_repo "$P" "$cfg"

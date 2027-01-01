@@ -39,11 +39,11 @@ JSON no stdin. Campo ausente vale como vazio. Sem `cwd`, vale `CLAUDE_PROJECT_DI
 
 | Script | Evento | Campos lidos |
 | --- | --- | --- |
-| `guard-bash.sh`, `guard-pwsh.sh` | PreToolUse | `tool_input.command`, `cwd`, `permission_mode` |
+| `guard-bash.sh`, `guard-pwsh.sh` | PreToolUse | `tool_input.command`, `cwd`, `permission_mode`, `scratchpad_dir` |
 | `guard-files.sh` | PreToolUse | `tool_name`, `tool_input.file_path` ou `tool_input.notebook_path`, `cwd` |
 | `post-edit.sh` (`format.sh`, `advise.sh`) | PostToolUse | `tool_input.file_path`, `cwd`, `session_id` |
 | `verify-gate.sh` | Stop | `hook_event_name`, `session_id`, `stop_hook_active`, `cwd`, `background_tasks[]` com `type` e `status` |
-| `session-context.sh` | SessionStart | `session_id`, `source`, `cwd` |
+| `session-context.sh` | SessionStart | `session_id`, `source`, `cwd`, `scratchpad_dir` |
 | `session-context.sh --plan-only` | UserPromptSubmit | `session_id`, `cwd` |
 | `pre-compact.sh` | PreCompact | `session_id`, `trigger`, `cwd` |
 | `notify.sh` | Notification | `cwd`, `message`, `title` |
@@ -71,6 +71,7 @@ O início de sessão apaga do `<tmp>` as marcas `kit-*` com mais de um dia. Os g
 
 ## Decisões que a extração precisa manter
 
+- **Pasta temporária da sessão.** Vem só do campo `scratchpad_dir`, nunca do formato do caminho. Libera remoção recursiva de caminho literal abaixo dela, conferido também depois de resolver symlink e junction. Sem o campo, ou com valor que não seja absoluto e terminado em `/scratchpad`, ou se o comando tiver algo além de remoção direta, `ls` e `echo` com palavras simples, nada fora do projeto é liberado. Caso em [pasta-temporaria.txt](../tests/contracts/pasta-temporaria.txt).
 - **Configuração.** Comandos vêm do `kit.json` mais próximo do arquivo; regras de domínio e proteções, de todos até a pasta da sessão. Acima da pasta da sessão, nada vale.
 - **`{files}`.** Recebe os alterados que existem, citados e relativos à raiz do `kit.json`. Comando que usa `{files}` e só tem arquivo apagado não roda.
 - **Turno.** Os comandos recebem tudo que mudou desde o início do turno. `coupled_changes` e `diff_deny` ignoram o que veio de merge ou de fast-forward. Sem conseguir separar, cobram tudo e dizem o motivo em `[merge]` ou `[head]`.

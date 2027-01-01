@@ -19,7 +19,8 @@ kit_read_input
 CMD=""
 CWD=""
 MODE=""
-if ! kit_fields CMD '.tool_input.command' CWD '.cwd' MODE '.permission_mode'; then
+SCRATCH=""
+if ! kit_fields CMD '.tool_input.command' CWD '.cwd' MODE '.permission_mode' SCRATCH '.scratchpad_dir'; then
   echo "kit: entrada do hook vazia ou ilegível; chamada bloqueada" >&2
   exit 2
 fi
@@ -226,6 +227,12 @@ START_DIR="$(kit_path_norm "$CWD" "$PROJECT_REAL")"
 PROJECT_CMP="$(kit_fold "$PROJECT_REAL")"
 PLATFORM="$(kit_platform)"
 KIT_CEILING="$CWD"
+SCRATCH_HINT=""
+# Com espaco no caminho da pasta temporaria, o alvo chega partido e nada e liberado: sem dica.
+case "$SCRATCH" in
+  '' | *[[:space:]]*) ;;
+  *) SCRATCH_HINT=" Na pasta temporaria da sessao, apague num comando so com a remocao e o caminho completo e literal de cada subpasta, sem '..', espaco ou variavel." ;;
+esac
 
 # No Git Bash, /c/pasta e C:/pasta sao o mesmo caminho, e /tmp e outras montagens tem um caminho
 # Windows. cygpath resolve pela tabela de montagem, sem tocar no disco; sem ele, so a letra do drive.
@@ -526,8 +533,84 @@ glob_base() {
   printf '%s' "$out"
 }
 
-# 0 se o alvo de rm -rf for perigoso: fora do projeto, o proprio projeto, home, variavel,
-# substituicao de comando, alvo relativo depois de cd nao resolvivel ou glob que apaga o projeto.
+# 0 se o comando inteiro, como foi escrito, e so remocao, ls ou echo, com palavras simples: letras,
+# digitos, _ . / : - e, no Windows, barra invertida antes de nome (no Bash, so entre aspas). E a lista
+# do que pode, nao do que e proibido: o resto do guarda parte o texto em palavras, e espaco entre aspas,
+# chaves, virgula, %VAR%, escape ou continuacao de linha fariam o shell apagar um caminho diferente do
+# conferido. Outro comando na linha poderia criar um atalho depois da checagem, e um cd que falha
+# deixaria o alvo relativo em outra pasta.
+SCRATCH_PLAIN='[a-z0-9_./:-]+'
+SCRATCH_PATH="$SCRATCH_PLAIN"
+[ "$PLATFORM" != windows ] || SCRATCH_PATH="([a-z0-9_./:-]|[\\]{1,2}[a-z0-9_.])+"
+SCRATCH_NAMES='rm|ls|echo'
+# Palavra que comeca por duas barras e caminho de rede. No PowerShell, /x e pasta na raiz da unidade,
+# que a checagem de alvo leria como opcao do cmd.
+SCRATCH_ROOT_RE="[ \"'][/\\][/\\]"
+if [ "$SHELL_MODE" = pwsh ]; then
+  SCRATCH_PLAIN="$SCRATCH_PATH"
+  SCRATCH_NAMES='rm|ri|rd|rmdir|del|erase|remove-item|ls|echo|get-childitem|test-path|write-output'
+  SCRATCH_ROOT_RE="[ \"'][/\\]"
+fi
+SCRATCH_STMT_RE="^ *($SCRATCH_NAMES)( +($SCRATCH_PLAIN|\"$SCRATCH_PATH\"|'$SCRATCH_PATH'))* *\$"
+scratch_cmd_plain() {
+  local LC_ALL=C q="$CMD" l r
+  # O caminho da pasta vem do cliente e pode ter acento: conta como nome simples.
+  l="${SCRATCH//\\//}"
+  r='s:/s'
+  q="${q//"$l"/$r}"
+  l="${l//\//$BS}"
+  r='s:\s'
+  q="${q//"$l"/$r}"
+  case "$q" in *..*) return 1 ;; esac
+  q="${q//&&/$NL}"
+  q="${q//;/$NL}"
+  to_lower "$q"
+  q="$LC_OUT$NL"
+  while [ -n "$q" ]; do
+    l="${q%%"$NL"*}"
+    q="${q#*"$NL"}"
+    case "$l" in *[!\ ]*) ;; *) continue ;; esac
+    [[ $l =~ $SCRATCH_STMT_RE ]] || return 1
+    [[ $l =~ $SCRATCH_ROOT_RE ]] && return 1
+  done
+  return 0
+}
+
+# 0 se o caminho absoluto, sem glob, esta abaixo da pasta temporaria desta sessao (scratchpad_dir da
+# entrada do hook), pelo nome e depois de resolver symlink e junction, e o comando inteiro e simples
+# (scratch_cmd_plain). A propria pasta, o que contem o projeto e nome terminado em ponto (o Windows
+# ignora o ponto) ficam de fora. O campo so vale se for absoluto e terminar em /scratchpad: um valor
+# inesperado nao libera nada. Uso: in_scratch <caminho>
+in_scratch() {
+  local s="${SCRATCH//\\//}" p
+  case "$s" in /*/scratchpad | [A-Za-z]:/*/scratchpad) ;; *) return 1 ;; esac
+  case "$1/" in *./*) return 1 ;; esac
+  scratch_cmd_plain || return 1
+  kit_path_norm_to "$s" /
+  s="$KIT_NORMED"
+  kit_fold_to "$s"
+  p="$KIT_FOLDED"
+  kit_fold_to "$1"
+  case "$KIT_FOLDED" in "$p"/?*) ;; *) return 1 ;; esac
+  # Nome curto 8.3 (PROJET~1) pode ser o do projeto.
+  case "${KIT_FOLDED#"$p"}" in *'~'[0-9]*) return 1 ;; esac
+  case "$PROJECT_CMP/" in "$KIT_FOLDED"/*) return 1 ;; esac
+  kit_real_path_to "$s"
+  kit_fold_to "$KIT_REAL"
+  p="$KIT_FOLDED"
+  kit_real_path_to "$PROJECT_REAL"
+  kit_fold_to "$KIT_REAL"
+  s="$KIT_FOLDED"
+  kit_real_path_to "$1"
+  kit_fold_to "$KIT_REAL"
+  case "$KIT_FOLDED" in "$p"/?*) ;; *) return 1 ;; esac
+  case "$s/" in "$KIT_FOLDED"/*) return 1 ;; esac
+  return 0
+}
+
+# 0 se o alvo de rm -rf for perigoso: fora do projeto e da pasta temporaria da sessao, o proprio
+# projeto, home, variavel, substituicao de comando, alvo relativo depois de cd nao resolvivel ou glob
+# que apaga o projeto.
 rm_target_unsafe() {
   local t="$1" r b
   # %VAR% do cmd e drive de provedor do PowerShell (HKCU:, Env:) tambem nao se resolvem.
@@ -553,8 +636,9 @@ rm_target_unsafe() {
       b="$(kit_fold "$(glob_base "$r")")"
       case "$b" in "$PROJECT_CMP"/?*) ;; *) return 0 ;; esac ;;
   esac
-  r="$(kit_fold "$r")"
-  case "$r" in "$PROJECT_CMP"/?*) return 1 ;; esac
+  b="$(kit_fold "$r")"
+  case "$b" in "$PROJECT_CMP"/?*) return 1 ;; esac
+  in_scratch "$r" && return 1
   return 0
 }
 
@@ -630,7 +714,7 @@ check_rm() {
   fi
   for tok in ${targets[@]+"${targets[@]}"}; do
     if rm_target_unsafe "$tok"; then
-      kit_deny_pretool "kit: rm -rf em '$tok' bloqueado (fora do projeto, raiz, home ou alvo nao resolvivel)."
+      kit_deny_pretool "kit: rm -rf em '$tok' bloqueado (fora do projeto, raiz, home ou alvo nao resolvivel).$SCRATCH_HINT"
     fi
   done
   return 0
@@ -1589,7 +1673,7 @@ check_win_rm() {
     for l in ${parts[@]+"${parts[@]}"}; do
       [ -n "$l" ] || continue
       if rm_target_unsafe "$l"; then
-        kit_deny_pretool "kit: remocao recursiva em '$l' bloqueada (fora do projeto, raiz, home ou alvo nao resolvivel)."
+        kit_deny_pretool "kit: remocao recursiva em '$l' bloqueada (fora do projeto, raiz, home ou alvo nao resolvivel).$SCRATCH_HINT"
       fi
     done
   done

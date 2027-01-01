@@ -26,7 +26,13 @@ kit_read_input
 # O --plan-only roda a cada prompt: um jq so para a entrada e nenhum processo que nao seja preciso.
 CWD=""
 SID=""
-kit_fields CWD '.cwd' SID '.session_id'
+SCRATCH=""
+kit_fields CWD '.cwd' SID '.session_id' SCRATCH '.scratchpad_dir'
+# O Claude Code so apaga a pasta temporaria junto com a transcricao da sessao, semanas depois. Com
+# espaco no caminho o guarda nao libera a remocao, e o lembrete nao sai.
+if [ "${1:-}" != "--plan-only" ] && [ -n "$SCRATCH" ] && [[ $SCRATCH != *[[:space:]]* ]]; then
+  NOTES+="${NOTES:+$'\n'}Pasta temporária da sessão: ao terminar de usar uma cópia, um clone ou um build criado nela, apague essa subpasta pelo caminho completo, num comando só com a remoção (o guarda libera)."
+fi
 [ -n "$CWD" ] || CWD="${CLAUDE_PROJECT_DIR:-$PWD}"
 CWD="${CWD//\\//}"
 ROOT="$(kit_session_root "$CWD")"

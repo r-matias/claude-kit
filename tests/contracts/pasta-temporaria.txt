@@ -1,0 +1,78 @@
+# scratchpad_dir na entrada: remocao recursiva liberada so dentro da pasta temporaria da sessao
+
+## subpasta: sem decisao
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"rm -rf \"<W>/tmp/s/1/scratchpad/copia\""},"cwd":"<W>/proj","scratchpad_dir":"<W>/tmp/s/1/scratchpad"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+$ guard-pwsh.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"PowerShell","tool_input":{"command":"Remove-Item -Recurse -Force <W>/tmp/s/1/scratchpad/copia"},"cwd":"<W>/proj","scratchpad_dir":"<W>/tmp/s/1/scratchpad"}
+exit: 0
+stdout:
+  (vazio)
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## a propria pasta: deny
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"rm -rf \"<W>/tmp/s/1/scratchpad\""},"cwd":"<W>/proj","scratchpad_dir":"<W>/tmp/s/1/scratchpad"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: rm -rf em '<W>/tmp/s/1/scratchpad' bloqueado (fora do projeto, raiz, home ou alvo nao resolvivel). Na pasta temporaria da sessao, apague num comando so com a remocao e o caminho completo e literal de cada subpasta, sem '..', espaco ou variavel. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+$ guard-pwsh.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"PowerShell","tool_input":{"command":"Remove-Item -Recurse -Force <W>/tmp/s/1/scratchpad"},"cwd":"<W>/proj","scratchpad_dir":"<W>/tmp/s/1/scratchpad"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: remocao recursiva em '<W>/tmp/s/1/scratchpad' bloqueada (fora do projeto, raiz, home ou alvo nao resolvivel). Na pasta temporaria da sessao, apague num comando so com a remocao e o caminho completo e literal de cada subpasta, sem '..', espaco ou variavel. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## pasta de outra sessao: deny
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"rm -rf \"<W>/tmp/s/2/scratchpad/copia\""},"cwd":"<W>/proj","scratchpad_dir":"<W>/tmp/s/1/scratchpad"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: rm -rf em '<W>/tmp/s/2/scratchpad/copia' bloqueado (fora do projeto, raiz, home ou alvo nao resolvivel). Na pasta temporaria da sessao, apague num comando so com a remocao e o caminho completo e literal de cada subpasta, sem '..', espaco ou variavel. Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## entrada sem o campo: deny
+$ guard-bash.sh
+entrada: {"hook_event_name":"PreToolUse","session_id":"A","tool_name":"Bash","tool_input":{"command":"rm -rf \"<W>/tmp/s/1/scratchpad/copia\""},"cwd":"<W>/proj"}
+exit: 0
+stdout:
+  {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: rm -rf em '<W>/tmp/s/1/scratchpad/copia' bloqueado (fora do projeto, raiz, home ou alvo nao resolvivel). Nao tente outro comando, interpretador ou ferramenta para o mesmo efeito: explique ao usuario o que queria fazer e peca que ele rode manualmente se for intencional."}}
+stderr:
+  (vazio)
+disco:
+  (nada)
+
+## inicio da sessao: lembrete de limpeza
+$ session-context.sh
+entrada: {"hook_event_name":"SessionStart","session_id":"A","source":"startup","cwd":"<W>/proj","scratchpad_dir":"<W>/tmp/s/1/scratchpad"}
+exit: 0
+stdout:
+  ## Contexto do kit
+  Pasta temporária da sessão: ao terminar de usar uma cópia, um clone ou um build criado nela, apague essa subpasta pelo caminho completo, num comando só com a remoção (o guarda libera).
+  Branch: main
+stderr:
+  (vazio)
+disco:
+  criado tmp/kit-repos-A
+    <W>/proj|3109040975 225
+    <W>/proj

@@ -118,3 +118,38 @@ bash tests/run-tests.sh
 Com autorização para sessões reais, validar os fluxos afetados com os scripts de [permissões](../../tests/run-permissions-live-test.sh), [skills](../../tests/run-skills-live-test.sh), [drift](../../tests/run-drift-live-test.sh), [guardas](../../tests/run-guards-live-test.sh) e [adoção](../../tests/run-adopt-test.sh). Confirmar que o teste usa o pacote correto. Para revisão independente, registrar os achados e as correções. Se faltar uma validação exigida, explicitar no quadro o que falta.
 
 **Saída da fase** — registrar revisão, versões, clientes, plataformas, total dos testes e limites aceitos. Atualizar [CHANGELOG](../../CHANGELOG.md), documentação e manifestos conforme a entrega. Registrar eventual publicação separadamente. Próximo item técnico disponível após o aceite — [B1](02-nucleo.md#b1).
+
+## A9
+
+### Deixar o agente limpar a própria pasta temporária
+
+Item incluído depois da publicação da fase, a pedido do usuário. Não depende dos outros.
+
+**Arquivos** — [guard-bash.sh](../../plugins/kit/scripts/guard-bash.sh) (`rm_target_unsafe`, usada na remoção, e `check_find`), [fixtures do Bash](../../tests/fixtures/guard-bash.json), [fixtures do PowerShell](../../tests/fixtures/guard-pwsh.json), [contratos](../contratos.md) e [referência](../reference.md#hooks).
+
+**Problema** — o Claude Code dá a cada sessão uma pasta temporária (scratchpad) fora do projeto. O agente cria cópias e saídas ali, mas o guarda nega toda remoção recursiva fora do projeto. As sobras ficam no disco até alguém apagar à mão. Observado em B1, com uma cópia do repositório.
+
+1. **Identificar a pasta com segurança.** Levantar como o hook descobre o scratchpad da sessão atual: campo da entrada, variável de ambiente ou formato do caminho em cada sistema. Preferir uma fonte que ligue a pasta à sessão. Se só houver o formato do caminho, registrar o risco de alcançar a pasta de outra sessão aberta e decidir com o usuário antes de liberar.
+2. **Liberar só o que está dentro dela.** Permitir remoção recursiva de caminho literal, já normalizado, abaixo do scratchpad. Continuar negando a própria pasta, as pastas acima, o resto do diretório temporário, `..` que saia dela, variável, substituição, glob no primeiro nível e caminho que passe por symlink ou junction para fora.
+3. **Evitar a sobra na origem.** Medir o que os scripts do kit e a suíte deixam para trás, inclusive quando são interrompidos, e corrigir. Orientar as skills e os agentes que criam cópias temporárias a apagá-las no fim.
+4. **Tratar as sobras antigas.** Medir o que já existe no diretório temporário do Claude Code e verificar se o cliente faz limpeza própria. O kit não apaga nada de outra sessão sem pedido. Se a medição justificar, propor um comando que lista tamanho e idade e só apaga com confirmação.
+
+**Aceite** — nos modos Bash e PowerShell, o agente apaga uma subpasta do scratchpad sem pergunta nem bloqueio. Cada negação do passo 2 tem teste próprio, e as fixtures atuais de remoção fora do projeto continuam negadas. Um contrato novo mostra a liberação e a negação; os outros não mudam. Suíte completa aprovada e uma sessão real, com autorização, em que a pasta some do disco.
+
+## A10
+
+### Conferir no projeto as formas que partem o alvo
+
+Item aberto pela revisão de A9. Os furos já existiam antes dela e valem para alvo dentro do projeto.
+
+**Arquivos** — [guard-bash.sh](../../plugins/kit/scripts/guard-bash.sh) (`rm_target_unsafe`, `check_win_rm`) e os casos do grupo `guardas` em [run-tests.sh](../../tests/run-tests.sh).
+
+**Problema** — o guarda confere um caminho e o shell apaga outro. Três formas passaram na revisão, sem executar a remoção:
+
+1. No PowerShell 7, caminho do projeto com `..` escrito em escape unicode.
+2. `cd` para uma pasta do projeto que não existe, seguido de alvo relativo. O `cd` falha e o alvo vale a partir da pasta anterior.
+3. No PowerShell, pasta de uma letra na raiz da unidade, como `/x`, ao lado de um alvo do projeto. Ela é lida como opção do cmd e não é conferida.
+
+Verificar também as outras formas fechadas em A9 (espaço entre aspas, chaves, `%VAR%` com vírgula, continuação de linha). A lista do que pode, usada na pasta temporária, não serve aqui: negaria remoções comuns do projeto em comandos compostos.
+
+**Aceite** — cada forma tem teste que falha antes e passa depois, nos modos em que existe. As remoções liberadas hoje nas fixtures e nos contratos continuam liberadas. Suíte completa aprovada e revisão independente do guarda.

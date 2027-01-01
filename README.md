@@ -207,7 +207,7 @@ Spec em andamento ou sem plano fica de fora e aparece em "Puladas". Custa um sub
 Sem você chamar nada, em todo projeto com o kit ligado:
 
 - **Guardas.** Antes de cada comando ou escrita, o kit barra o que é destrutivo ou sensível:
-  - `rm -r`/`rm -rf` e `find ... -delete` fora do projeto, `git push --force`/`--mirror`/`--delete`, `git reset --hard`, `git clean -f`, `git stash drop`/`clear`, `git branch -D`, `git reflog expire`, `git gc --prune=now`;
+  - `rm -r`/`rm -rf` e `find ... -delete` fora do projeto (o `rm` de uma subpasta da pasta temporária da própria sessão passa), `git push --force`/`--mirror`/`--delete`, `git reset --hard`, `git clean -f`, `git stash drop`/`clear`, `git branch -D`, `git reflog expire`, `git gc --prune=now`;
   - descartar alteração não commitada (`git checkout -- <caminho>`, `git checkout .`, `git restore`, `git switch -f`) pede sua confirmação;
   - `DROP`/`TRUNCATE` em SQL executado pelo shell (gravar um arquivo de migração com eles é liberado), `curl ... | sh`;
   - os mesmos estragos por `cmd /c` e `powershell -Command` dentro do Bash (`rd /s`, `del /s`, `Remove-Item -Recurse` fora do projeto, `iwr ... | iex`, `format`, `Clear-Disk`), e `powershell -EncodedCommand`, que o guarda não consegue ler;

@@ -4,6 +4,13 @@ O que mudou em cada versão, do ponto de vista de quem usa o kit. Depois de atua
 
 Versões anteriores à 0.9.3 estão nas tags do repositório.
 
+## Não publicado
+
+### Mudou
+
+- **O Claude consegue limpar o que criou na pasta temporária da sessão.** O guarda negava toda remoção recursiva fora do projeto, e cópias e builds temporários ficavam no disco. Agora `rm -r` e `Remove-Item -Recurse` passam para uma subpasta da pasta temporária da própria sessão, pelo caminho literal e num comando só com a remoção. A pasta em si, a de outra sessão, o resto do diretório temporário, variável, curinga e atalho para fora continuam negados. Precisa do Claude Code 2.1.257 ou mais novo; antes disso, tudo segue negado.
+- **Lembrete de limpeza no início da sessão.** O contexto pede ao Claude que apague cópias, clones e builds temporários ao terminar de usá-los. O Claude Code só remove essa pasta junto com a transcrição, por padrão depois de 30 dias (`cleanupPeriodDays`).
+
 ## 0.10.17
 
 ### Mudou

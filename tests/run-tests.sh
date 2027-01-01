@@ -37,7 +37,11 @@ command -v git >/dev/null 2>&1 || { echo "git nao encontrado" >&2; exit 1; }
 PASS=0
 FAIL=0
 FAILED=()
-TMP_ALL="$(mktemp -d)"
+# Execucao interrompida a forca nao passa pelo trap: as pastas dela saem aqui, depois de um dia.
+TMP_BASE="${TMPDIR:-/tmp}"
+TMP_BASE="${TMP_BASE%/}"
+find "$TMP_BASE/" -maxdepth 1 -type d -name 'kit-suite.*' -mtime +0 -exec rm -rf {} + 2>/dev/null
+TMP_ALL="$(mktemp -d "$TMP_BASE/kit-suite.XXXXXX")"
 trap 'rm -rf "$TMP_ALL"' EXIT
 
 # Git dos repositorios de teste sem a config do sistema (credential helper, fsmonitor e autocrlf do
@@ -2031,6 +2035,114 @@ if [ -z "$FILTER" ] || [[ "guardas" == *"$FILTER"* ]]; then
   else ko "guardas: variavel nao definida bloqueia com exit 2" "exit $code, stderr=$(head -c 200 "$TMP_ALL/fc.err")"; fi
   out="$("$TBASH" -c '. "$1/lib.sh"; kit_guard_fail_closed; false; exit 1' _ "$SCRIPTS" 2>/dev/null)"; code=$?
   [ "$code" = "2" ] && ok "guardas: exit 1 inesperado vira exit 2" || ko "guardas: exit 1 inesperado vira exit 2" "exit $code"
+
+  # Pasta temporaria da sessao (scratchpad_dir): so o que esta dentro dela pode ser apagado.
+  # sc_case <script> <allow|deny> <rotulo> <comando> [scratchpad_dir] [cwd]. __S__ e a pasta temporaria,
+  # com barra normal no comando: sem aspas, o bash come a invertida.
+  G="$(mktemp -d "$TMP_ALL/scr.XXXXXX")"
+  SC_S="$G/claude/s/1/scratchpad"
+  SC_N="$(native_path "$SC_S")"
+  mkdir -p "$G/p/src" "$SC_S/copia/sub" "$SC_S/proj/src" "$G/claude/s/2/scratchpad/copia" "$G/fora/x"
+  sc_case() {
+    local cmd out got name="${1%.sh}: temporaria: $3"
+    cmd="${4//__S__/${SC_N//\\//}}"
+    out="$(native_path "$G")"
+    cmd="${cmd//__G__/${out//\\//}}"
+    out="$(jq -cn --arg c "$cmd" --arg d "$(native_path "${6:-$G/p}")" --arg s "${5-$SC_N}" \
+      '{tool_input: {command: $c}, cwd: $d} + (if $s == "" then {} else {scratchpad_dir: $s} end)' |
+      env -u CLAUDE_PROJECT_DIR "$TBASH" "$SCRIPTS/$1" 2>&1)"
+    if [ -z "$out" ]; then got=allow; else got="$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$out" 2>/dev/null)"; fi
+    if [ "$got" = "$2" ]; then ok "$name"; else ko "$name" "esperava $2: $out"; fi
+  }
+  for sc in guard-bash.sh guard-pwsh.sh; do
+    if [ "$sc" = guard-bash.sh ]; then rmr="rm -rf"; else rmr="Remove-Item -Recurse -Force"; fi
+    sc_case $sc allow "subpasta" "$rmr __S__/copia"
+    sc_case $sc allow "caminho entre aspas" "$rmr \"__S__/copia\""
+    sc_case $sc allow "subpasta funda que nao existe" "$rmr __S__/nada/x"
+    sc_case $sc deny "a propria pasta" "$rmr __S__"
+    sc_case $sc deny "a propria pasta com barra" "$rmr __S__/"
+    sc_case $sc deny "a propria pasta por .." "$rmr __S__/copia/.."
+    sc_case $sc deny "pasta acima" "$rmr __S__/.."
+    sc_case $sc deny ".. que sai dela" "$rmr __S__/../../2"
+    sc_case $sc deny "nome terminado em pontos" "$rmr __S__/..."
+    sc_case $sc deny "pasta de outra sessao" "$rmr __G__/claude/s/2/scratchpad/copia"
+    sc_case $sc deny "nome que so comeca igual" "$rmr __S__2/copia"
+    sc_case $sc deny "resto do diretorio temporario" "$rmr __G__/fora"
+    sc_case $sc deny "curinga" "$rmr __S__/*"
+    sc_case $sc deny "curinga numa subpasta" "$rmr __S__/copia/*"
+    sc_case $sc deny "variavel" "$rmr __S__/\$x"
+    sc_case $sc deny "substituicao de comando" "$rmr __S__/\$(cat x)"
+    sc_case $sc deny ".. que volta para dentro" "$rmr __S__/copia/../copia"
+    sc_case $sc deny ".. depois de espaco entre aspas" "$rmr \"__S__/a b/../../../2\"" "$SC_N" "$G/p/x/y/z"
+    sc_case $sc deny "nome curto 8.3" "$rmr __S__/COPIA~1"
+    sc_case $sc deny "um alvo dentro e outro fora" "rm -rf __S__/copia __G__/fora"
+    sc_case $sc deny "entrada sem scratchpad_dir" "$rmr __S__/copia" ""
+    sc_case $sc deny "scratchpad_dir relativo" "$rmr __S__/copia" "scratchpad"
+    sc_case $sc deny "scratchpad_dir na raiz" "$rmr __G__/fora" "/"
+    sc_case $sc deny "scratchpad_dir com outro nome" "$rmr __G__/fora/x" "$(native_path "$G/fora")"
+    sc_case $sc deny "projeto dentro da pasta temporaria" "$rmr __S__/proj" "$SC_N" "$SC_S/proj/src"
+  done
+  sc_case guard-bash.sh deny "relativo depois de cd" "cd __S__ && rm -rf copia"
+  sc_case guard-bash.sh deny "relativo depois de cd que falha" "cd __S__/nada; rm -rf copia"
+  sc_case guard-pwsh.sh deny "relativo depois de cd que falha" "cd __S__/nada; Remove-Item -Recurse -Force copia"
+  sc_case guard-pwsh.sh deny "pasta de uma letra na raiz" "Remove-Item -Recurse -Force /x __S__/copia"
+  sc_case guard-bash.sh deny "pasta de uma letra na raiz" "rm -rf /x __S__/copia"
+  [ "$TEST_PLATFORM" = windows ] || sc_case guard-bash.sh deny "barra invertida no nome fora do Windows" "rm -rf \"__S__/a\\b/x\""
+  sc_case guard-bash.sh deny "relativo que sai depois de cd" "cd __S__ && rm -rf ../../2"
+  sc_case guard-bash.sh deny "crase" "rm -rf __S__/\`cat x\`"
+  sc_case guard-bash.sh deny "chaves com .." "rm -rf __S__/copia{,/../../../2}"
+  sc_case guard-bash.sh deny "chaves" "rm -rf __S__/{copia,x}"
+  sc_case guard-bash.sh deny ".. escapado" "rm -rf __S__/copia/.\\./.\\./.\\./2"
+  sc_case guard-bash.sh deny ".. partido por aspas" "rm -rf __S__/copia/.\"\"./.\"\"./.\"\"./2"
+  sc_case guard-bash.sh deny "subshell com cd e .." "(cd __S__/copia/sub); rm -rf ../../fora"
+  sc_case guard-bash.sh deny "atalho criado na mesma linha" "ln -s __G__/fora __S__/novo && rm -rf __S__/novo/x"
+  sc_case guard-pwsh.sh deny "atalho criado na mesma linha" "New-Item -ItemType Junction -Path __S__/novo -Target __G__/fora; Remove-Item -Recurse -Force __S__/novo/x"
+  # Lista do que pode: qualquer forma que o shell leia diferente do texto conferido nega.
+  SC_W="${SC_N//\//\\}"
+  SC_NL=$'\n'
+  for sc in guard-bash.sh guard-pwsh.sh; do
+    if [ "$sc" = guard-bash.sh ]; then rmr="rm -rf"; else rmr="Remove-Item -Recurse -Force"; fi
+    sc_case $sc allow "ls depois" "$rmr \"__S__/copia\"; ls \"__S__\""
+    sc_case $sc allow "echo depois" "$rmr __S__/copia && echo ok"
+    sc_case $sc allow "duas linhas" "$rmr __S__/copia$SC_NL$rmr __S__/x"
+    sc_case $sc allow "nome que comeca por ponto" "$rmr __S__/copia/.git"
+    [ "$TEST_PLATFORM" != windows ] || sc_case $sc allow "barra invertida entre aspas" "$rmr \"$SC_W\\copia\""
+    [ "$TEST_PLATFORM" != windows ] || [ "$sc" != guard-bash.sh ] || sc_case $sc deny "barra invertida sem aspas" "$rmr $SC_W\\copia"
+    sc_case $sc deny "espaco entre aspas" "$rmr \"__S__/a b/x\""
+    sc_case $sc deny "aspas no meio da palavra" "$rmr __S__/\"copia\""
+    sc_case $sc deny "bash -c com chaves que viram .." "bash -c \"rm -rf __S__/copia/.{.,x}/.{.,x}/.{.,x}/2\""
+    sc_case $sc deny "%VAR% com virgula" "cmd /c \"rd /s /q $SC_W\\%PATH:~,0%\""
+    sc_case $sc deny "%VAR% que vira .." "cmd /c \"rd /s /q $SC_W\\copia\\.%PATH:~,0%.\""
+    sc_case $sc deny "atalho movido na mesma linha" "mv __S__/a __S__/novo; $rmr __S__/novo/x"
+    sc_case $sc deny "outro comando na linha" "node x.js; $rmr __S__/copia"
+    sc_case $sc deny "segundo plano" "$rmr __S__/copia & echo ok"
+    sc_case $sc deny "pipe" "$rmr __S__/copia | cat"
+  done
+  sc_case guard-pwsh.sh deny "escape unicode" "Remove-Item -Recurse -Force \"__S__/copia/\`u{2e}\`u{2e}/\`u{2e}\`u{2e}/\`u{2e}\`u{2e}/2\""
+  sc_case guard-pwsh.sh deny "lista com virgula" "Remove-Item -Recurse -Force __S__/copia,__S__/x"
+  sc_case guard-bash.sh deny "continuacao de linha no alvo" "cd src && rm -rf __S__/copia/.\\$SC_NL./.\\$SC_NL./.\\$SC_NL./2"
+  sc_case guard-bash.sh deny "copia como atalhos na mesma linha" "cp -rs __G__/fora __S__/novo && rm -rf __S__/novo/x"
+  sc_case guard-bash.sh deny "cmd rd /s" "cmd /c \"rd /s /q __S__/copia\""
+  sc_case guard-bash.sh deny "find que apaga" "find __S__/copia -delete"
+  sc_link=0
+  if [ "$TEST_PLATFORM" = windows ]; then
+    MSYS_NO_PATHCONV=1 cmd.exe /c mklink /J "$(native_path "$SC_S/atalho")" "$(native_path "$G/fora")" >/dev/null 2>&1 && sc_link=1
+  else
+    ln -s "$G/fora" "$SC_S/atalho" && sc_link=1
+  fi
+  if [ "$sc_link" = 1 ] && [ -d "$SC_S/atalho/x" ]; then
+    for sc in guard-bash.sh guard-pwsh.sh; do
+      if [ "$sc" = guard-bash.sh ]; then rmr="rm -rf"; else rmr="Remove-Item -Recurse -Force"; fi
+      sc_case $sc deny "atalho para fora" "$rmr __S__/atalho"
+      sc_case $sc deny "caminho que passa por atalho para fora" "$rmr __S__/atalho/x"
+      sc_case $sc deny ".. depois de atalho" "$rmr __S__/atalho/../fora"
+      sc_case $sc deny "cd por atalho" "cd __S__/atalho; $rmr x"
+    done
+    # O atalho sai antes da limpeza da suite, para ela nao depender de como o rm trata junction.
+    if [ "$TEST_PLATFORM" = windows ]; then MSYS_NO_PATHCONV=1 cmd.exe /c rmdir "$(native_path "$SC_S/atalho")" >/dev/null 2>&1; else rm -f "$SC_S/atalho"; fi
+  else
+    ko "guardas: temporaria: atalho para fora" "nao foi possivel criar o atalho"
+  fi
 
   # Symlink: o alvo final tambem e checado.
   G="$(mktemp -d "$TMP_ALL/sym.XXXXXX")"
