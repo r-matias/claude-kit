@@ -4,15 +4,15 @@
 
 **Próxima tarefa — [B2 · Centralizar raízes, caminhos e configuração](implementacao/02-nucleo.md#b2).** B1 ([S13](#s13)) e A9 ([S15](#s15)) estão feitos. Começar por [contratos.md](contratos.md) e pelos casos `configuracao-em-cadeia` e `conhecida-b2-segredos-no-filho`. Os cenários do aceite de B2 ainda sem transcrição (worktree, symlink, caminho com espaço e acento) entram nela antes de mexer na `lib.sh`.
 
-| Ponto de controle | Último registro, em [S15](#s15) |
+| Ponto de controle | Último registro, em [S16](#s16) |
 | --- | --- |
-| Base conferida | `main` em `0478dd8`, `kit` 0.10.17, `ts-lsp` 0.1.2, mais o commit local de A9. Conferir o HEAD atual antes de editar. |
+| Base conferida | `main` em `035bea5`, com a tag `v0.10.18`; `kit` 0.10.18, `ts-lsp` 0.1.2. Conferir o HEAD atual antes de editar. |
 | Concluído | Fase 0, fase 1, [B1](#s13) e [A9](#s15). [Resultados da análise](plano-claude-code-codex.md#evidência-da-análise) e registros de [A1](#s04), [A2](#s05), [A3](#s06), [A4](#s07), [A5](#s08), [A6](#s09), [A7](#s10) e [A8](#s11). |
 | Em andamento | Nenhum item. |
-| Alterações sem commit deste trabalho | Nenhuma. B1 e A9 estão em commits locais na `main`, sem push. `CLAUDE.md` é local e ignorado pelo Git neste checkout. |
+| Alterações sem commit deste trabalho | Só o registro da publicação ([S16](#s16)), neste arquivo. `CLAUDE.md` é local e ignorado pelo Git neste checkout. |
 | Trabalho anterior a preservar | `SPEC.md` e `PLAN.md` de `docs/specs/gate-merge/` e `docs/specs/gate-fast-forward/` não são desta iniciativa. Foram commitados à parte, a pedido do usuário. Deixá-los intactos. |
 | Bloqueios | Nenhum. |
-| Próxima decisão de produto | Decidir se A9 sai numa versão antes da fase 2 e se [A10](implementacao/01-claude-code.md#a10), aberto pela revisão, vem antes de B2. Tomadas pelo usuário: cobrir PowerShell pelo guarda (A3), tirar do init toda instalação pré-aprovada (A4) e publicar a fase 1 antes da fase 2. |
+| Próxima decisão de produto | Decidir se [A10](implementacao/01-claude-code.md#a10), aberto pela revisão de A9, vem antes de B2; a recomendação é que sim. Tomadas pelo usuário: cobrir PowerShell pelo guarda (A3), tirar do init toda instalação pré-aprovada (A4) e publicar a fase 1 e A9 antes da fase 2. |
 
 **Pedido curto para uma sessão nova**
 
@@ -269,6 +269,17 @@ Adicionar registros em ordem cronológica. Incrementar o último ID e usá-lo co
 - **Sessão real** — autorizada e tentada duas vezes com `claude -p` e o plugin deste checkout, sem e com as configurações do usuário. Inconclusivas: nas duas, o modelo respondeu que não tinha pasta temporária no contexto e nenhum comando rodou. Em 01/01/2027, uma sessão interativa com o plugin deste checkout (Claude Code 2.1.357, Windows) recebeu o lembrete novo no início, criou `copia` e `fica` na pasta temporária e apagou `copia` com `rm -rf` pelo caminho completo, sem bloqueio. No disco restou só `fica`. O modo PowerShell foi conferido só pela suíte. A sessão usou a versão anterior às duas últimas correções; o formato do comando dela segue liberado, com caso na suíte.
 - **Achado fora do escopo** — três formas equivalentes já passavam para alvo dentro do projeto. Registradas em [A10](implementacao/01-claude-code.md#a10).
 - **Próximo passo** — B2, salvo decisão de fazer A10 antes.
+
+### S16
+
+**01/01/2027 · Publicação de B1 e A9** — `kit` 0.10.18, tag `v0.10.18` em `035bea5`. Publicação autorizada pelo usuário.
+
+- **CI antes da tag** — em `1cc153d`, o Ubuntu passou; macOS e Windows falharam só nos contratos, que nunca tinham rodado na CI. A pasta temporária dos servidores fica atrás de symlink (macOS) ou de nome curto 8.3 (Windows). Corrigido em [contracts.sh](../tests/contracts.sh), sem mudar o plugin: cada caso roda no caminho resolvido. Conferido no Windows com pasta normal e de nome curto.
+- **CI do código publicado** — [execução 53215686881](https://github.com/r-matias/claude-kit/actions/runs/53215686881) aprovada nos três sistemas: Ubuntu 1387, macOS 1392 e Windows 1370 sucessos, sem falhas. No Windows o navegador do servidor não abriu e a captura de telas foi pulada; ela tinha passado em `1cc153d`, com o mesmo código do plugin.
+- **Para B2** — com a pasta da sessão atrás de symlink ou de nome curto, o contexto mostra o caminho completo no lugar do nome do projeto, e a lista de repositórios guardada é regravada. Os contratos agora evitam esse cenário; B2 deve cobri-lo com caso próprio.
+- **Instalações** — as instalações locais cujas pastas existem foram atualizadas. Vale nas sessões abertas depois de `/reload-plugins`.
+- **Limites** — a limpeza da pasta temporária não foi repetida em sessão real com a versão final.
+- **Próximo passo** — A10, se o usuário confirmar a ordem; senão, B2.
 
 ## O que registrar ao final de cada sessão
 
